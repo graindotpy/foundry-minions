@@ -1,0 +1,65 @@
+/**
+ * Overkill range (Flee, Mortals! p11): which other minions of the same stat block an overkill attack can reach.
+ *  - Melee: minions within the attack's reach of the attacker.
+ *  - Ranged: minions in a line from the attacker towards the target, out to the weapon's short range.
+ */
+import { isMinion, pointToSegment } from "./rules.mjs";
+
+/** Do these two tokens show the same stat block? */
+export function sameStatBlock(a, b) {
+  if ( a.document.actorId && (a.document.actorId === b.document.actorId) ) return true;
+  const hash = t => t.actor?.flags?.plutonium?.hash;
+  if ( hash(a) && (hash(a) === hash(b)) ) return true;
+  const base = t => t.actor?.baseActor?.name ?? t.actor?.name;
+  return !!base(a) && (base(a) === base(b));
+}
+
+/** Grid distance between the nearest squares two tokens occupy (falls back to centers on gridless scenes). */
+export function tokenDistance(a, b) {
+  const grid = canvas.grid;
+  if ( !grid.isGridless && a.document.getOccupiedGridSpaceOffsets ) {
+    const pa = a.document.getOccupiedGridSpaceOffsets().map(o => grid.getCenterPoint(o));
+    const pb = b.document.getOccupiedGridSpaceOffsets().map(o => grid.getCenterPoint(o));
+    let best = Infinity;
+    for ( const p of pa ) for ( const q of pb ) best = Math.min(best, grid.measurePath([p, q]).distance);
+    if ( Number.isFinite(best) ) return best;
+  }
+  const d = grid.measurePath([a.center, b.center]).distance;
+  const pxPerUnit = canvas.dimensions.size / canvas.dimensions.distance;
+  const radius = t => (Math.max(t.w, t.h) / 2 / pxPerUnit) - (canvas.dimensions.distance / 2);
+  return Math.max(0, d - Math.max(0, radius(a)) - Math.max(0, radius(b)));
+}
+
+/**
+ * Minions of the target's stat block, other than the target, that are alive and in overkill range.
+ * Nearest first.
+ * @param {object} args
+ * @param {Token} args.attacker
+ * @param {Token} args.target    The minion the attack dropped.
+ * @param {Activity} args.activity  The attack activity.
+ * @returns {{token: Token, distance: number}[]}
+ */
+export function overkillCandidates({ attacker, target, activity }) {
+  const item = activity.item;
+  const ranged = activity.attack?.type?.value === "ranged";
+  const others = canvas.tokens.placeables.filter(t => (t !== target) && (t !== attacker) && t.actor
+    && isMinion(t.actor) && (t.actor.system.attributes?.hp?.value > 0) && sameStatBlock(t, target));
+
+  let inRange;
+  if ( !ranged ) {
+    const reach = activity.range?.reach || item?.system?.range?.reach || 5;
+    inRange = others.map(t => ({ token: t, distance: tokenDistance(attacker, t) })).filter(c => c.distance <= reach);
+  } else {
+    const short = activity.range?.value || item?.system?.range?.value || 0;
+    const pxPerUnit = canvas.dimensions.size / canvas.dimensions.distance;
+    const dx = target.center.x - attacker.center.x, dy = target.center.y - attacker.center.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const end = { x: attacker.center.x + ((dx / len) * short * pxPerUnit),
+      y: attacker.center.y + ((dy / len) * short * pxPerUnit) };
+    inRange = others.map(t => {
+      const { distance, along } = pointToSegment(t.center, attacker.center, end);
+      return { token: t, off: distance, along, distance: along / pxPerUnit };
+    }).filter(c => (c.along > 0) && (c.off <= Math.max(c.token.w, c.token.h) / 2));
+  }
+  return inRange.sort((a, b) => a.distance - b.distance).map(({ token, distance }) => ({ token, distance }));
+}

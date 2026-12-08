@@ -1,0 +1,52 @@
+import { MODULE_ID, isMinion, isGroupAttack, groupBenefits, minionDamage, overkill, classifySource } from "./rules.mjs";
+import { onPreApplyDamage, activateOverkillCard, applyOverkill, damageSource } from "./damage.mjs";
+import { onPreUseActivity, onPreRollAttack, onPreRollDamage, renderGroupControls } from "./group.mjs";
+import { overkillCandidates } from "./overkill.mjs";
+
+Hooks.once("init", () => {
+  const reg = (key, data) => game.settings.register(MODULE_ID, key, {
+    name: `MINIONS.Settings.${key}.Name`, hint: `MINIONS.Settings.${key}.Hint`,
+    scope: "world", config: true, ...data
+  });
+  reg("enabled", { type: Boolean, default: true });
+  reg("unknownSource", {
+    type: String, default: "attack",
+    choices: {
+      attack: "MINIONS.Settings.unknownSource.attack",
+      other: "MINIONS.Settings.unknownSource.other",
+      normal: "MINIONS.Settings.unknownSource.normal"
+    }
+  });
+  reg("groupAttacks", { type: Boolean, default: true });
+  reg("overkill", { type: Boolean, default: true });
+  reg("noCrits", { type: Boolean, default: true });
+  reg("chatNotes", { type: Boolean, default: true });
+});
+
+Hooks.once("ready", () => {
+  if ( game.system.id !== "dnd5e" ) {
+    ui.notifications.warn("MINIONS.Warn.System", { localize: true });
+    return;
+  }
+  game.modules.get(MODULE_ID).api = {
+    /** Is this actor a minion (override flag, "Minion" subtype, or a "Minion" feature)? */
+    isMinion,
+    /** Force an actor to count (true) or not count (false) as a minion; null goes back to detection. */
+    setMinion: (actor, value) => (value === null || value === undefined)
+      ? actor.unsetFlag(MODULE_ID, "minion") : actor.setFlag(MODULE_ID, "minion", !!value),
+    isGroupAttack, groupBenefits, minionDamage, overkill, classifySource, damageSource,
+    overkillCandidates, applyOverkill
+  };
+});
+
+Hooks.on("dnd5e.preApplyDamage", (...args) => {
+  if ( game.system.id !== "dnd5e" ) return;
+  return onPreApplyDamage(...args);
+});
+Hooks.on("dnd5e.preUseActivity", onPreUseActivity);
+Hooks.on("dnd5e.preRollAttackV2", onPreRollAttack);
+Hooks.on("dnd5e.preRollDamageV2", onPreRollDamage);
+Hooks.on("renderChatMessageHTML", (message, html) => {
+  activateOverkillCard(message, html);
+  renderGroupControls(message, html).catch(err => console.error(MODULE_ID, err));
+});

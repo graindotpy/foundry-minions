@@ -1,0 +1,48 @@
+{
+  "MINIONS": {
+    "Warn": { "System": "[Grainserver] Minions only works with the dnd5e system." },
+    "Settings": {
+      "enabled": { "Name": "Minion trait", "Hint": "Minions drop to 0 HP from any damage from an attack or a failed save. Other damage kills them only if it equals or exceeds their hit point maximum; otherwise they take none." },
+      "unknownSource": {
+        "Name": "Damage with no known source",
+        "Hint": "What to do when damage reaches a minion without a chat card to tell where it came from, e.g. typing -3 into the token's HP bar.",
+        "attack": "Treat it as an attack (drop to 0 HP)",
+        "other": "Treat it as another effect (only kills at max HP)",
+        "normal": "Apply it normally"
+      },
+      "groupAttacks": { "Name": "Group attacks", "Hint": "Using a (Group Attack) with several minions selected makes one attack roll at +1 per minion, and multiplies the damage by the number of minions." },
+      "overkill": { "Name": "Overkill attacks", "Hint": "When a weapon attack's damage exceeds a minion's hit point maximum, whisper the GM a card to drop more minions of the same stat block in overkill range." },
+      "noCrits": { "Name": "Minions can't crit", "Hint": "Attack rolls by minions never score critical hits." },
+      "chatNotes": { "Name": "GM notes", "Hint": "Whisper the GM a short note when a minion drops to 0 HP or shrugs off damage, and why." }
+    },
+    "Note": {
+      "Title": "Minions",
+      "Drop": {
+        "attack": "<b>{name}</b> drops to 0 HP (hit by an attack).",
+        "failedSave": "<b>{name}</b> drops to 0 HP (failed the save).",
+        "overMax": "<b>{name}</b> dies: {amount} damage is at least their HP maximum of {max}."
+      },
+      "Ignore": {
+        "underMax": "<b>{name}</b> takes no damage: {amount} is below their HP maximum of {max} and it wasn't an attack or a failed save."
+      }
+    },
+    "Group": {
+      "Label": "Minions joining",
+      "Fewer": "One fewer minion",
+      "More": "One more minion",
+      "Effect": "+{bonus} to hit, damage ×{multiplier}",
+      "Single": "no group bonus",
+      "Flavor": "(group of {count})",
+      "Save": "Group save DC {dc}:"
+    },
+    "Overkill": {
+      "Title": "Overkill",
+      "Summary": "Overkill! {overkill} damage beyond {name}'s HP maximum: up to <b>{extra}</b> more of the same minions in overkill range drop to 0 HP.",
+      "Apply": "Drop the ticked minions",
+      "Done": "Applied",
+      "NoneInRange": "No more of these minions are in overkill range.",
+      "NoAttacker": "Couldn't find the attacker's token on this scene, so no minions were picked. Target them and use the API, or ignore this.",
+      "Hint": "Melee: within the attack's reach. Ranged: in a line towards the target, out to short range. Not on opportunity attacks."
+    }
+  }
+}
