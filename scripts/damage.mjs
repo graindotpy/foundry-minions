@@ -136,9 +136,10 @@ async function maybeOverkill(actor, amount, message, activity, options) {
   const speaker = message?.speaker ?? {};
   const attacker = (speaker.scene === canvas.scene?.id) ? canvas.tokens.get(speaker.token) : null;
   const candidates = (targetToken && attacker) ? overkillCandidates({ attacker, target: targetToken, activity }) : [];
-  const firstRoll = message?.rolls?.[0]?.options ?? {};
-  const damageType = firstRoll.type ?? null;
-  const properties = Array.from(firstRoll.properties ?? []);
+  // Every damage type of the attack, so a minion immune to one of them still drops from the others.
+  const components = (message?.rolls ?? []).map(r => ({
+    type: r.options?.type ?? null, properties: Array.from(r.options?.properties ?? [])
+  }));
 
   const chosen = new Set(candidates.slice(0, extra).map(c => c.token.document.uuid));
   const rows = candidates.map(c => {
@@ -159,7 +160,7 @@ async function maybeOverkill(actor, amount, message, activity, options) {
     content,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: game.i18n.localize("MINIONS.Overkill.Title") },
-    flags: { [MODULE_ID]: { overkill: { extra, damage: over, damageType, properties, done: false } } }
+    flags: { [MODULE_ID]: { overkill: { extra, damage: over, components, done: false } } }
   });
 }
 
@@ -200,24 +201,27 @@ export function activateOverkillCard(message, html) {
     if ( !game.user.isGM ) return;
     button.disabled = true;
     const uuids = boxes.filter(b => b.checked).map(b => b.value).slice(0, data.extra);
-    await applyOverkill(uuids, data.damageType, data.properties, data.damage);
+    await applyOverkill(uuids, data.components, data.damage);
     await message.setFlag(MODULE_ID, "overkill.done", true);
   });
 }
 
 /**
  * Drop minions to 0 HP with overkill damage. It counts as a weapon attack against them, so any of it that gets
- * through their resistances drops them (immunity still protects them); it doesn't chain into another overkill.
+ * through their resistances and immunities drops them; it doesn't chain into another overkill.
+ * The whole overkill amount is offered once per damage type of the original attack: only whether any of it
+ * gets through matters, since any damage from an attack drops a minion.
  * @param {string[]} tokenUuids
- * @param {string|null} [damageType]
- * @param {string[]} [properties]  Damage properties of the original attack (e.g. "mgc").
- * @param {number} [damage]        The overkill damage (any amount drops a minion it reaches).
+ * @param {{type: string|null, properties: string[]}[]} [components]  Damage types and properties of the attack.
+ * @param {number} [damage]  The overkill damage.
  */
-export async function applyOverkill(tokenUuids, damageType = null, properties = [], damage = 1) {
+export async function applyOverkill(tokenUuids, components = [], damage = 1) {
+  if ( !components.length ) components = [{ type: null, properties: [] }];
+  const value = Math.max(1, damage);
   for ( const uuid of tokenUuids ) {
     const actor = fromUuidSync(uuid)?.actor;
     if ( !actor ) continue;
-    await actor.applyDamage([{ value: Math.max(1, damage), type: damageType ?? undefined, properties: new Set(properties) }],
-      { minionSource: "attack", minionOverkill: false, isDelta: true });
+    const damages = components.map(c => ({ value, type: c.type ?? undefined, properties: new Set(c.properties ?? []) }));
+    await actor.applyDamage(damages, { minionSource: "attack", minionOverkill: false, isDelta: true });
   }
 }
