@@ -46,7 +46,8 @@ Hooks.on("dnd5e.preApplyDamage", (...args) => {
 Hooks.on("dnd5e.preUseActivity", onPreUseActivity);
 Hooks.on("dnd5e.preRollAttackV2", onPreRollAttack);
 Hooks.on("dnd5e.preRollDamageV2", onPreRollDamage);
-Hooks.on("renderChatMessageHTML", (message, html) => {
-  activateOverkillCard(message, html);
+Hooks.on("renderChatMessageHTML", (message, html) => activateOverkillCard(message, html));
+// dnd5e rebuilds usage cards after the core render hook, so the group controls go in once it has finished.
+Hooks.on("dnd5e.renderChatMessage", (message, html) => {
   renderGroupControls(message, html).catch(err => console.error(MODULE_ID, err));
 });
