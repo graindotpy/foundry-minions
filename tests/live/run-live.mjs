@@ -336,11 +336,18 @@ try {
   check("card shows the group save at DC 13", /DC 13/.test(ui1.save ?? ""), JSON.stringify(ui1));
   await page.locator(gSel).screenshot({ path: join(SHOTS, "2-group-card.png") }).catch(() => {});
 
+  // The helpers' activity.use() calls leave dnd5e roll dialogs open; close them so the next one is ours.
+  const closeRollDialogs = () => page.evaluate(() => Promise.all([...foundry.applications.instances.values()]
+    .filter(a => a.element?.classList.contains("roll-configuration")).map(a => a.close())));
+  // Plain DOM clicks: the dialog's fieldset can sit over its own buttons and block Playwright's click.
+  const domClick = sel => page.locator(sel).last().evaluate(b => b.click());
+
   // Click the card's Attack button, then Normal in dnd5e's dialog.
+  await closeRollDialogs();
   const nA = await page.evaluate(() => game.messages.size);
-  await page.locator(`${gSel} [data-action=rollAttack]`).click();
+  await domClick(`${gSel} [data-action=rollAttack]`);
   await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
-  await page.locator(".roll-configuration button", { hasText: /normal/i }).first().click();
+  await domClick(".roll-configuration button[data-action=normal]");
   await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("dnd5e", "roll.type") === "attack"), nA, { timeout: 10000 });
   const atk = await page.evaluate(n => {
     const m = game.messages.contents.slice(n).find(m => m.getFlag("dnd5e", "roll.type") === "attack");
@@ -350,10 +357,11 @@ try {
   check("group attack roll adds +3 (4 + 3)", /\+ 4/.test(atk.formula) && /\+ 3/.test(atk.formula) && atk.total === atk.d20 + 7, JSON.stringify(atk));
   check("minions can't crit (threshold 21)", atk.crit === 21, JSON.stringify(atk));
 
+  await closeRollDialogs();
   const nD = await page.evaluate(() => game.messages.size);
-  await page.locator(`${gSel} [data-action=rollDamage]`).click();
+  await domClick(`${gSel} [data-action=rollDamage]`);
   await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
-  await page.locator(".roll-configuration button[data-action], .roll-configuration footer button").first().click();
+  await domClick(".roll-configuration button[data-action=normal]");
   await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("dnd5e", "roll.type") === "damage"), nD, { timeout: 10000 });
   const dm = await page.evaluate(n => {
     const m = game.messages.contents.slice(n).find(m => m.getFlag("dnd5e", "roll.type") === "damage");
@@ -361,7 +369,7 @@ try {
   }, nD);
   check("group damage is 1 x 3 = 3", dm.total === 3, JSON.stringify(dm));
 
-  await page.locator(`${gSel} .minions-group button[data-step="-1"]`).click();
+  await domClick(`${gSel} .minions-group button[data-step="-1"]`);
   await page.waitForFunction(id => game.messages.get(id).getFlag("grainserver-minions", "group.count") === 2, g.id, { timeout: 5000 });
   await page.waitForTimeout(400);
   const ui2 = await page.evaluate(sel => document.querySelector(`${sel} .minions-group .row.save`)?.textContent ?? "", gSel);
