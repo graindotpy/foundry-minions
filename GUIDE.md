@@ -1,3 +1,8 @@
+---
+category: Running combat
+audience: GM
+---
+
 # Minions
 
 Runs the minion rules from *Flee, Mortals!* for you: minions drop from a single hit, gang up with group attacks, and big hits carry over to knock down the minions around them.
