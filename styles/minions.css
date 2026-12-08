@@ -1,0 +1,13 @@
+.minions-group { margin: 0.25rem 0; padding: 0.25rem 0.4rem; border: 1px solid var(--color-border-light-2, #999);
+  border-radius: 4px; font-size: var(--font-size-12, 12px); }
+.minions-group .row { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.minions-group .row + .row { margin-top: 0.25rem; }
+.minions-group .label { font-weight: bold; }
+.minions-group .count { min-width: 1.2em; text-align: center; font-weight: bold; font-size: 1.1em; }
+.minions-group button.step { width: 1.6rem; height: 1.6rem; line-height: 1; padding: 0; flex: 0 0 auto; }
+.minions-group .effect { margin-left: auto; opacity: 0.85; }
+.minions-note ul, .minions-overkill ul { margin: 0.25rem 0; padding-left: 1rem; }
+.minions-overkill ul.candidates { list-style: none; padding-left: 0; }
+.minions-overkill ul.candidates li { display: flex; justify-content: space-between; align-items: center; }
+.minions-overkill .dist { opacity: 0.7; font-size: 0.9em; }
+.minions-overkill .hint { opacity: 0.7; font-size: 0.9em; }

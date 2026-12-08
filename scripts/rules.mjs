@@ -1,0 +1,168 @@
+/**
+ * Pure rules for Flee, Mortals! minions. No Foundry globals here, so tests/rules.test.mjs can run them in Node.
+ */
+
+export const MODULE_ID = "grainserver-minions";
+
+/** Most minions that can join one group attack (Flee, Mortals! p12). */
+export const MAX_GROUP = 5;
+
+const MINION_RE = /\bminions?\b/i;
+const GROUP_ATTACK_RE = /\(\s*group attack\s*\)/i;
+
+/**
+ * Is this actor a minion? Checks, in order: a manual override flag, the creature subtype ("Minion" from
+ * Plutonium imports), then a feature named "Minion" (or with identifier "minion").
+ * @param {object} actor  An Actor5e, or any object shaped like one.
+ * @returns {boolean}
+ */
+export function isMinion(actor) {
+  if ( !actor || (actor.type !== "npc") ) return false;
+  const override = actor.flags?.[MODULE_ID]?.minion;
+  if ( typeof override === "boolean" ) return override;
+  const subtype = actor.system?.details?.type?.subtype;
+  if ( subtype && MINION_RE.test(subtype) ) return true;
+  for ( const item of actor.items ?? [] ) {
+    if ( item.type !== "feat" ) continue;
+    const id = item.system?.identifier;
+    if ( (id === "minion") || (String(item.name ?? "").trim().toLowerCase() === "minion") ) return true;
+  }
+  return false;
+}
+
+/**
+ * Is this item a group attack? Matches "(Group Attack)" in the name, or an identifier ending in "group-attack".
+ * @param {object} item
+ * @returns {boolean}
+ */
+export function isGroupAttack(item) {
+  if ( !item ) return false;
+  if ( GROUP_ATTACK_RE.test(item.name ?? "") ) return true;
+  return /(^|-)group-attack$/.test(item.system?.identifier ?? "");
+}
+
+/**
+ * A key that two group attack items share when they are "the same" attack (same stat block).
+ * @param {object} item
+ * @returns {string}
+ */
+export function groupAttackKey(item) {
+  return item.system?.identifier || String(item.name ?? "").trim().toLowerCase();
+}
+
+/**
+ * The group attack bonus and damage multiplier for a number of minions. A single minion gets no group benefits.
+ * @param {number} count
+ * @returns {{count: number, bonus: number, multiplier: number}}
+ */
+export function groupBenefits(count) {
+  count = clampGroup(count);
+  if ( count < 2 ) return { count, bonus: 0, multiplier: 1 };
+  return { count, bonus: count, multiplier: count };
+}
+
+/** Clamp a group size to 1..MAX_GROUP. */
+export function clampGroup(count) {
+  count = Math.floor(Number(count) || 1);
+  return Math.min(MAX_GROUP, Math.max(1, count));
+}
+
+/**
+ * Multiply damage roll parts for a group attack. Each part becomes `(part) * n`.
+ * @param {string[]} parts
+ * @param {number} multiplier
+ * @returns {string[]}
+ */
+export function multiplyParts(parts, multiplier) {
+  if ( !(multiplier > 1) ) return parts;
+  return parts.map(p => `(${p}) * ${multiplier}`);
+}
+
+/**
+ * Find "DC equals 10 plus the number of <minions> who joined" style text, and the ability of that save.
+ * @param {string} html  Item description.
+ * @returns {{ability: string, base: number, minJoin: number}|null}
+ */
+export function parseGroupSave(html) {
+  const text = String(html ?? "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const dc = /DC[^.]*?equals?\s+(\d+)\s+plus\s+the\s+number\s+of/i.exec(text);
+  if ( !dc ) return null;
+  const abilities = { strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis",
+    charisma: "cha" };
+  const ab = /(strength|dexterity|constitution|intelligence|wisdom|charisma)\s+saving throw/i.exec(text);
+  const join = /(two|three|four|five|\d+)\s+or\s+more\s+\S+\s+joined/i.exec(text);
+  const words = { two: 2, three: 3, four: 4, five: 5 };
+  return {
+    ability: ab ? abilities[ab[1].toLowerCase()] : null,
+    base: Number(dc[1]),
+    minJoin: join ? (words[join[1].toLowerCase()] ?? Number(join[1])) : 1
+  };
+}
+
+/**
+ * What kind of damage source hit a minion.
+ *  - "attack": an attack roll hit them.
+ *  - "failedSave": damage from a saving throw they failed.
+ *  - "other": anything else (a successful save for half, magic missile, spike growth...).
+ *  - null: unknown (no chat message to go on, e.g. typing into the token HUD).
+ * @param {object} info
+ * @param {string} [info.explicit]       A source given by the caller (options.minionSource).
+ * @param {string} [info.activityType]   Type of the activity behind the damage message, if any.
+ * @param {boolean} [info.hasMessage]    Whether a damage message was given at all.
+ * @param {boolean|null} [info.saveFailed]  Result of the target's linked save roll, if one was found.
+ * @param {number} [info.multiplier]     Multiplier chosen when applying the damage.
+ * @returns {"attack"|"failedSave"|"other"|null}
+ */
+export function classifySource({ explicit, activityType, hasMessage, saveFailed, multiplier = 1 } = {}) {
+  if ( ["attack", "failedSave", "other"].includes(explicit) ) return explicit;
+  if ( activityType === "attack" ) return "attack";
+  if ( activityType === "save" ) {
+    if ( saveFailed === true ) return "failedSave";
+    if ( saveFailed === false ) return "other";
+    return multiplier < 1 ? "other" : "failedSave";
+  }
+  if ( activityType || hasMessage ) return "other";
+  return null;
+}
+
+/**
+ * Decide what happens to a minion that takes `amount` damage (after resistances) from `source`.
+ * @param {object} args
+ * @param {number} args.amount   Damage after resistances etc. (<= 0 means healing or nothing).
+ * @param {number} args.hpMax    The minion's hit point maximum.
+ * @param {"attack"|"failedSave"|"other"} args.source
+ * @returns {{result: "pass"|"drop"|"ignore", reason: string}}
+ *   "pass": apply normally (healing / no damage); "drop": HP to 0; "ignore": take no damage.
+ */
+export function minionDamage({ amount, hpMax, source }) {
+  if ( !(amount > 0) ) return { result: "pass", reason: "noDamage" };
+  if ( (source === "attack") || (source === "failedSave") ) return { result: "drop", reason: source };
+  if ( amount >= hpMax ) return { result: "drop", reason: "overMax" };
+  return { result: "ignore", reason: "underMax" };
+}
+
+/**
+ * How many extra minions an overkill attack can drop (Flee, Mortals! p10). Every point beyond the target's
+ * maximum kills one more minion, and each further full maximum's worth kills another.
+ * @param {number} damage  Total damage of the weapon attack against the first minion.
+ * @param {number} hpMax   Hit point maximum of the minions (same stat block).
+ * @returns {{overkill: number, extra: number}}
+ */
+export function overkill(damage, hpMax) {
+  const over = Math.max(0, Math.floor(damage) - hpMax);
+  if ( !over || !(hpMax > 0) ) return { overkill: over, extra: 0 };
+  return { overkill: over, extra: Math.ceil(over / hpMax) };
+}
+
+/**
+ * Distance from point p to the segment a-b (all {x, y}), and how far along the segment the closest point is.
+ * @returns {{distance: number, along: number}}  `along` is in the same units, from a.
+ */
+export function pointToSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = (dx * dx) + (dy * dy);
+  let t = len2 ? (((p.x - a.x) * dx) + ((p.y - a.y) * dy)) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = a.x + (t * dx), cy = a.y + (t * dy);
+  return { distance: Math.hypot(p.x - cx, p.y - cy), along: t * Math.sqrt(len2) };
+}
