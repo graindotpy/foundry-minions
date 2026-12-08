@@ -28,7 +28,9 @@ export function onPreUseActivity(activity, usageConfig, dialogConfig, messageCon
   if ( !setting("groupAttacks") || (activity.type !== "attack") ) return;
   if ( !isGroupAttack(activity.item) || !isMinion(activity.actor) ) return;
   const tokens = joiningTokens(activity);
-  const selfIncluded = tokens.some(t => t.actor === activity.actor);
+  // Used from the base actor's sheet, a selected unlinked token of that actor stands for it.
+  const actor = activity.actor;
+  const selfIncluded = tokens.some(t => (t.actor === actor) || (!actor.isToken && (t.document.actorId === actor.id)));
   const count = clampGroup(tokens.length + (selfIncluded ? 0 : 1));
   foundry.utils.setProperty(messageConfig, `data.flags.${MODULE_ID}.group`, { count });
 }
