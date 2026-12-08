@@ -159,7 +159,7 @@ async function maybeOverkill(actor, amount, message, activity, options) {
     content,
     whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
     speaker: { alias: game.i18n.localize("MINIONS.Overkill.Title") },
-    flags: { [MODULE_ID]: { overkill: { extra, damageType, properties, done: false } } }
+    flags: { [MODULE_ID]: { overkill: { extra, damage: over, damageType, properties, done: false } } }
   });
 }
 
@@ -200,20 +200,24 @@ export function activateOverkillCard(message, html) {
     if ( !game.user.isGM ) return;
     button.disabled = true;
     const uuids = boxes.filter(b => b.checked).map(b => b.value).slice(0, data.extra);
-    await applyOverkill(uuids, data.damageType, data.properties);
+    await applyOverkill(uuids, data.damageType, data.properties, data.damage);
     await message.setFlag(MODULE_ID, "overkill.done", true);
   });
 }
 
 /**
- * Drop minions to 0 HP with overkill damage. It counts as a weapon attack against them, so any damage they
- * don't resist or ignore drops them; it doesn't chain into another overkill.
+ * Drop minions to 0 HP with overkill damage. It counts as a weapon attack against them, so any of it that gets
+ * through their resistances drops them (immunity still protects them); it doesn't chain into another overkill.
+ * @param {string[]} tokenUuids
+ * @param {string|null} [damageType]
+ * @param {string[]} [properties]  Damage properties of the original attack (e.g. "mgc").
+ * @param {number} [damage]        The overkill damage (any amount drops a minion it reaches).
  */
-export async function applyOverkill(tokenUuids, damageType = null, properties = []) {
+export async function applyOverkill(tokenUuids, damageType = null, properties = [], damage = 1) {
   for ( const uuid of tokenUuids ) {
     const actor = fromUuidSync(uuid)?.actor;
     if ( !actor ) continue;
-    await actor.applyDamage([{ value: 1, type: damageType ?? undefined, properties: new Set(properties) }],
+    await actor.applyDamage([{ value: Math.max(1, damage), type: damageType ?? undefined, properties: new Set(properties) }],
       { minionSource: "attack", minionOverkill: false, isDelta: true });
   }
 }

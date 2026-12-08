@@ -231,6 +231,8 @@ try {
   phase = "overkill";
   const nOk = await page.evaluate(() => game.messages.size);
   const ok = await page.evaluate(async () => {
+    // H4 resists slashing: overkill must still drop it (it takes half of the overkill, not half of 1).
+    await mn.tok("H4").actor.update({ "system.traits.dr.value": ["slashing"] });
     const { dmg } = await mn.damageFrom("Smash");
     await mn.apply("H2", dmg);
     return { hp: mn.hp("H2") };
@@ -255,7 +257,7 @@ try {
   await page.locator(`${okSel} [data-action=minions-overkill]`).click();
   await page.waitForFunction(id => game.messages.get(id).getFlag("grainserver-minions", "overkill.done"), card.id, { timeout: 10000 });
   const after = await page.evaluate(() => ({ H3: mn.hp("H3"), H4: mn.hp("H4"), H5: mn.hp("H5") }));
-  check("overkill button drops H3 and H4, H5 untouched", after.H3 === 0 && after.H4 === 0 && after.H5 === 8, JSON.stringify(after));
+  check("overkill button drops H3 and H4 (resists slashing), H5 untouched", after.H3 === 0 && after.H4 === 0 && after.H5 === 8, JSON.stringify(after));
 
   phase = "ranged overkill";
   const nR = await page.evaluate(() => game.messages.size);

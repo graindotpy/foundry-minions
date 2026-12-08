@@ -8,14 +8,18 @@
  */
 import { MODULE_ID, isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts,
   parseGroupSave, MAX_GROUP } from "./rules.mjs";
+import { sameStatBlock } from "./overkill.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
-/** Tokens on the canvas that can join this minion's group attack: selected, alive, same attack. */
+/** Tokens on the canvas that can join this minion's group attack: selected, alive, same stat block and attack. */
 export function joiningTokens(activity) {
   const key = groupAttackKey(activity.item);
+  const actor = activity.actor;
+  const own = actor.token?.object ?? actor.getActiveTokens?.()[0] ?? null;
   return canvas.tokens?.controlled.filter(t => t.actor && isMinion(t.actor)
     && (t.actor.system.attributes?.hp?.value > 0)
+    && ((t.actor === actor) || (own ? sameStatBlock(t, own) : (t.actor.name === actor.name)))
     && t.actor.items.some(i => isGroupAttack(i) && (groupAttackKey(i) === key))) ?? [];
 }
 
