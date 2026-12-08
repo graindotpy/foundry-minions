@@ -42,7 +42,7 @@ Advantage, cover and concealment are up to you, as the book says: only roll with
 
 ### Overkill
 
-When a player's weapon attack drops a minion with more damage than it needed, you get a private **Overkill** card. It shows how many more minions of the same kind can drop: one for the first point over, and one more for every further full hit point maximum. The minions in range are listed, with the nearest ones ticked:
+When a player's weapon attack drops a minion with more damage than its hit point maximum, you get a private **Overkill** card. It shows how many more minions of the same kind can drop: one for the first point over, and one more for every further full hit point maximum. The minions in range are listed, with the nearest ones ticked:
 
 - **melee:** minions within the weapon's reach of the attacker;
 - **ranged:** minions in a line from the attacker through the target, up to the weapon's short range.
