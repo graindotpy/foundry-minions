@@ -63,3 +63,20 @@ export function overkillCandidates({ attacker, target, activity }) {
   }
   return inRange.sort((a, b) => a.distance - b.distance).map(({ token, distance }) => ({ token, distance }));
 }
+
+/** How far from the target to look for overkill candidates when there is no attacker to measure from. */
+export const NEARBY_RANGE = 30;
+
+/**
+ * Minions of the target's stat block, other than the target, alive and within NEARBY_RANGE feet of it. Nearest
+ * first. Used for damage typed in by hand, where the attacker and weapon aren't known.
+ * @param {Token} target
+ * @returns {{token: Token, distance: number}[]}
+ */
+export function nearbyCandidates(target) {
+  return canvas.tokens.placeables.filter(t => (t !== target) && t.actor && isMinion(t.actor)
+    && (t.actor.system.attributes?.hp?.value > 0) && sameStatBlock(t, target))
+    .map(t => ({ token: t, distance: tokenDistance(target, t) }))
+    .filter(c => c.distance <= NEARBY_RANGE)
+    .sort((a, b) => a.distance - b.distance);
+}

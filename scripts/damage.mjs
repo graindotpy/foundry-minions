@@ -4,7 +4,7 @@
  * drops more minions of the same stat block in overkill range.
  */
 import { MODULE_ID, isMinion, classifySource, minionDamage, overkill } from "./rules.mjs";
-import { overkillCandidates } from "./overkill.mjs";
+import { overkillCandidates, nearbyCandidates } from "./overkill.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -127,15 +127,22 @@ async function flushNotes() {
 /*  Overkill                                    */
 /* -------------------------------------------- */
 
-/** After a weapon attack drops a minion, offer the overkill on a GM card. */
+/**
+ * After a weapon attack drops a minion, offer the overkill on a GM card. Damage typed in by hand (no chat card,
+ * counted as an attack) gets the card too: with no attacker to measure from, it lists the nearest minions of the
+ * same stat block around the target, for the GM to check.
+ */
 async function maybeOverkill(actor, amount, message, activity, options) {
-  if ( !activity || !isWeaponAttack(activity) ) return;
+  const manual = !message && !activity && !options.minionSource;
+  if ( !manual && (!activity || !isWeaponAttack(activity)) ) return;
   const { overkill: over, extra } = overkill(amount, actor.system.attributes.hp.max);
   if ( !extra ) return;
   const targetToken = actor.token?.object ?? actor.getActiveTokens()[0];
   const speaker = message?.speaker ?? {};
   const attacker = (speaker.scene === canvas.scene?.id) ? canvas.tokens.get(speaker.token) : null;
-  const candidates = (targetToken && attacker) ? overkillCandidates({ attacker, target: targetToken, activity }) : [];
+  let candidates = [];
+  if ( manual ) candidates = targetToken ? nearbyCandidates(targetToken) : [];
+  else if ( targetToken && attacker ) candidates = overkillCandidates({ attacker, target: targetToken, activity });
   // Every damage type of the attack, so a minion immune to one of them still drops from the others.
   const components = (message?.rolls ?? []).map(r => ({
     type: r.options?.type ?? null, properties: Array.from(r.options?.properties ?? [])
@@ -153,8 +160,8 @@ async function maybeOverkill(actor, amount, message, activity, options) {
     ${candidates.length
     ? `<ul class="candidates">${rows}</ul>
        <button type="button" data-action="minions-overkill">${game.i18n.localize("MINIONS.Overkill.Apply")}</button>`
-    : `<p class="hint">${game.i18n.localize(attacker ? "MINIONS.Overkill.NoneInRange" : "MINIONS.Overkill.NoAttacker")}</p>`}
-    <p class="hint">${game.i18n.localize("MINIONS.Overkill.Hint")}</p>
+    : `<p class="hint">${game.i18n.localize((attacker || manual) ? "MINIONS.Overkill.NoneInRange" : "MINIONS.Overkill.NoAttacker")}</p>`}
+    <p class="hint">${game.i18n.localize(manual ? "MINIONS.Overkill.ManualHint" : "MINIONS.Overkill.Hint")}</p>
   </div>`;
   await ChatMessage.create({
     content,

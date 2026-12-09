@@ -70,7 +70,7 @@ When a player's weapon attack drops a minion with more damage than its hit point
 - **melee:** minions within the weapon's reach of the attacker;
 - **ranged:** minions in a line from the attacker through the target, up to the weapon's short range.
 
-Check the ticks and click **Drop the ticked minions**. Overkill doesn't apply to opportunity attacks; the module can't tell those apart, so ignore the card when that happens.
+Check the ticks and click **Drop the ticked minions**. If you typed the damage straight into the minion's HP bar, the module doesn't know who attacked, so the card lists the minions of the same kind within 30 feet of the one that dropped, nearest ticked: untick any the attack couldn't reach, or ignore the card if it wasn't a weapon attack. Overkill doesn't apply to opportunity attacks; the module can't tell those apart, so ignore the card when that happens.
 
 ## Settings
 

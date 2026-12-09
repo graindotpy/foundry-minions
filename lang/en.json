@@ -25,7 +25,7 @@
       },
       "overkill": {
         "Name": "Overkill attacks",
-        "Hint": "When a weapon attack's damage exceeds a minion's hit point maximum, whisper the GM a card to drop more minions of the same stat block in overkill range."
+        "Hint": "When a weapon attack's damage exceeds a minion's hit point maximum (or damage typed into its HP bar does, when that counts as an attack), whisper the GM a card to drop more minions of the same stat block in overkill range."
       },
       "noCrits": {
         "Name": "Minions can't crit",
@@ -65,7 +65,8 @@
       "Done": "Applied",
       "NoneInRange": "No more of these minions are in overkill range.",
       "NoAttacker": "Couldn't find the attacker's token on this scene, so no minions were picked. Target them and use the API, or ignore this.",
-      "Hint": "Melee: within the attack's reach. Ranged: in a line towards the target, out to short range. Not on opportunity attacks."
+      "Hint": "Melee: within the attack's reach. Ranged: in a line towards the target, out to short range. Not on opportunity attacks.",
+      "ManualHint": "Damage typed in by hand, so the module doesn't know who attacked or with what. These are the nearest minions of the same kind (within 30 ft of the target), nearest ticked: untick any out of the attacker's reach (melee) or off the line of the shot (ranged), and ignore this card if it wasn't a weapon attack."
     },
     "Groups": {
       "Create": "Make the {count} selected minions one group",

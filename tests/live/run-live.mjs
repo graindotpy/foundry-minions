@@ -180,11 +180,13 @@ try {
       // Ranged overkill: Fighter shoots R1 at 1000,500; R2 is behind it on the line, R3 off the line.
       t(hy, 1000, 500, "R1"), t(hy, 1300, 500, "R2"), t(hy, 1000, 900, "R3"),
       // Minion group: seven hyenas.
-      ...[1, 2, 3, 4, 5, 6, 7].map(i => t(hy, 100 * i, 1800, `G${i}`))
+      ...[1, 2, 3, 4, 5, 6, 7].map(i => t(hy, 100 * i, 1800, `G${i}`)),
+      // Overkill from damage typed in by hand: O1 takes 9, O2 is 5 ft away, O3 10 ft.
+      t(hy, 100, 1000, "O1"), t(hy, 200, 1000, "O2"), t(hy, 300, 1000, "O3")
     ]);
   });
   await page.waitForFunction(() => canvas.ready && canvas.scene?.name === "Minions Test"
-    && canvas.tokens.placeables.length === 23, null, { timeout: 30000 });
+    && canvas.tokens.placeables.length === 26, null, { timeout: 30000 });
   await page.waitForTimeout(500);
 
   // Helpers in the page.
@@ -315,6 +317,28 @@ try {
   check("8 force (= max): dies", ot.big === 0, JSON.stringify(ot));
   check("damage with no source counts as an attack (default)", ot.unknown === 0, JSON.stringify(ot));
   check("healing still works", ot.healed === 6, JSON.stringify(ot));
+
+  phase = "manual overkill";
+  const nM = await page.evaluate(() => game.messages.size);
+  await page.evaluate(async () => { await mn.tok("O1").actor.applyDamage(9); });
+  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("grainserver-minions", "overkill")), nM, { timeout: 10000 }).catch(() => {});
+  const mk = await page.evaluate(n => {
+    const m = game.messages.contents.slice(n).find(m => m.getFlag("grainserver-minions", "overkill"));
+    if ( !m ) return { hp: mn.hp("O1"), card: false };
+    const el = document.querySelector(`#chat .chat-message[data-message-id="${m.id}"]`);
+    return { hp: mn.hp("O1"), card: true, id: m.id, extra: m.getFlag("grainserver-minions", "overkill").extra,
+      boxes: [...(el?.querySelectorAll("input[name=target]") ?? [])].map(b => ({ name: fromUuidSync(b.value)?.name, checked: b.checked })) };
+  }, nM);
+  check("9 typed into an 8 HP minion: overkill card for 1 more", mk.hp === 0 && mk.card && mk.extra === 1, JSON.stringify(mk));
+  check("hand-typed overkill lists the nearby minions, nearest ticked",
+    JSON.stringify(mk.boxes) === '[{"name":"O2","checked":true},{"name":"O3","checked":false}]', JSON.stringify(mk.boxes));
+  if ( mk.id ) {
+    await page.locator(`#chat .chat-message[data-message-id="${mk.id}"]`).screenshot({ path: join(SHOTS, "7-manual-overkill.png") }).catch(() => {});
+    await page.locator(`#chat .chat-message[data-message-id="${mk.id}"] [data-action=minions-overkill]`).evaluate(b => b.click());
+    await page.waitForFunction(id => game.messages.get(id).getFlag("grainserver-minions", "overkill.done"), mk.id, { timeout: 10000 }).catch(() => {});
+  }
+  const mo = await page.evaluate(() => ({ O2: mn.hp("O2"), O3: mn.hp("O3") }));
+  check("dropping the ticked minion: O2 down, O3 untouched", mo.O2 === 0 && mo.O3 === 8, JSON.stringify(mo));
 
   phase = "group";
   // Select H8..H10 and use H8's bite from its sheet's activity.
