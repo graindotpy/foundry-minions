@@ -80,6 +80,10 @@ more for each further full hit point maximum), with the ones in overkill range l
 - **Melee:** within the attack's reach of the attacker.
 - **Ranged:** in a line from the attacker through the target, out to the weapon's short range.
 
+Damage with no chat card that counts as an attack (typing `-9` into the HP bar, with **Damage with no known
+source** on its default) also gets the card; with no attacker known, it lists the other living members of the target's minion group (any
+distance), or, for an ungrouped minion, living minions of the same stat block within 30 ft. Nearest ticked.
+
 Click **Drop the ticked minions** to reduce them to 0 HP. The book says overkill doesn't apply to opportunity
 attacks; the module can't tell those apart, so just ignore the card then.
 
