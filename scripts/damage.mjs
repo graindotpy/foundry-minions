@@ -4,7 +4,7 @@
  * drops more minions of the same stat block in overkill range.
  */
 import { MODULE_ID, isMinion, classifySource, minionDamage, overkill } from "./rules.mjs";
-import { overkillCandidates, nearbyCandidates, tokenDistance } from "./overkill.mjs";
+import { overkillCandidates, nearbyCandidates, tokenDistance, sameStatBlock } from "./overkill.mjs";
 import { groupOf, livingMembers } from "./groups.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
@@ -176,9 +176,10 @@ async function maybeOverkill(actor, amount, message, activity, options) {
   });
 }
 
-/** The other living members of a minion's group, nearest first. */
+/** The other living members of a minion's group with its stat block (groups can be mixed), nearest first. */
 function groupCandidates(target, groupId) {
-  return livingMembers(target.document.parent, groupId).filter(d => d.object && (d.object !== target))
+  return livingMembers(target.document.parent, groupId)
+    .filter(d => d.object && (d.object !== target) && sameStatBlock(d.object, target))
     .map(d => ({ token: d.object, distance: tokenDistance(target, d.object) }))
     .sort((a, b) => a.distance - b.distance);
 }
