@@ -184,7 +184,7 @@ try {
       // Overkill from damage typed in by hand: O1 takes 9, O2 is 5 ft away, O3 10 ft.
       t(hy, 100, 1000, "O1"), t(hy, 200, 1000, "O2"), t(hy, 300, 1000, "O3"),
       // Hand-typed overkill in a group: P1 takes 17 (2 more), P2 is 10 ft away, P3 far beyond 30 ft.
-      t(hy, 2800, 1000, "P1"), t(hy, 2800, 1200, "P2"), t(hy, 100, 1300, "P3")
+      t(hy, 2800, 1000, "P1"), t(hy, 2800, 1200, "P2"), t(hy, 1500, 100, "P3")
     ]);
   });
   await page.waitForFunction(() => canvas.ready && canvas.scene?.name === "Minions Test"
