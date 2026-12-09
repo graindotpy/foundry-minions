@@ -178,11 +178,13 @@ try {
       t(hy, 2000, 1500, "H8"), t(hy, 2100, 1500, "H9"), t(hy, 2200, 1500, "H10"),
       t(hy, 2700, 100, "H11"), t(hy, 2700, 300, "H12"),
       // Ranged overkill: Fighter shoots R1 at 1000,500; R2 is behind it on the line, R3 off the line.
-      t(hy, 1000, 500, "R1"), t(hy, 1300, 500, "R2"), t(hy, 1000, 900, "R3")
+      t(hy, 1000, 500, "R1"), t(hy, 1300, 500, "R2"), t(hy, 1000, 900, "R3"),
+      // Minion group: seven hyenas.
+      ...[1, 2, 3, 4, 5, 6, 7].map(i => t(hy, 100 * i, 1800, `G${i}`))
     ]);
   });
   await page.waitForFunction(() => canvas.ready && canvas.scene?.name === "Minions Test"
-    && canvas.tokens.placeables.length === 16, null, { timeout: 30000 });
+    && canvas.tokens.placeables.length === 23, null, { timeout: 30000 });
   await page.waitForTimeout(500);
 
   // Helpers in the page.
@@ -386,6 +388,124 @@ try {
   });
   check("a lone minion: group of 1, no bonus", solo.count === 1 && !/\+ 1\b/.test(solo.formula ?? ""), JSON.stringify(solo));
 
+  phase = "minion groups";
+  // Select G1..G7, right-click G1 and use the HUD's "make a group" button.
+  await closeRollDialogs();
+  await page.evaluate(async () => {
+    canvas.tokens.releaseAll();
+    for ( let i = 1; i <= 7; i++ ) mn.tok(`G${i}`).control({ releaseOthers: false });
+    await canvas.hud.token.bind(mn.tok("G1"));
+  });
+  await page.waitForSelector("#token-hud .minions-group-hud.create", { timeout: 10000 });
+  const hudTip = await page.evaluate(() => document.querySelector("#token-hud .minions-group-hud.create")?.dataset.tooltip);
+  check("token HUD offers to group the 7 selected minions", /7/.test(hudTip ?? ""), hudTip);
+  await page.locator("#token-hud").screenshot({ path: join(SHOTS, "4-group-hud.png") }).catch(() => {});
+  await domClick("#token-hud .minions-group-hud.create");
+  await page.waitForFunction(() => [1, 2, 3, 4, 5, 6, 7].every(i => mn.tok(`G${i}`).document.getFlag("grainserver-minions", "group")?.id), null, { timeout: 10000 });
+  const grp = await page.evaluate(() => {
+    const ids = new Set([1, 2, 3, 4, 5, 6, 7].map(i => mn.tok(`G${i}`).document.getFlag("grainserver-minions", "group").id));
+    return { ids: ids.size, name: mn.tok("G1").document.getFlag("grainserver-minions", "group").name };
+  });
+  check("all 7 share one group", grp.ids === 1, JSON.stringify(grp));
+
+  // Add the fighter and every group member to a combat: the group gets one entry.
+  await page.evaluate(async () => {
+    for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete();
+    const combat = await Combat.create({ scene: canvas.scene.id, active: true });
+    const docs = ["Fighter", "G1", "G2", "G3", "G4", "G5", "G6", "G7"].map(n => mn.tok(n).document);
+    await combat.createEmbeddedDocuments("Combatant", docs.map(d => ({ tokenId: d.id, sceneId: d.parent.id, actorId: d.actorId })));
+  });
+  await page.waitForFunction(() => game.combat?.combatants.size === 2
+    && game.combat.combatants.some(c => /7 left/.test(c.name)), null, { timeout: 10000 }).catch(() => {});
+  const cb1 = await page.evaluate(() => game.combat.combatants.map(c => c.name));
+  check("group has one entry in the tracker, named with 7 left", cb1.length === 2 && cb1.some(n => /\(7 left\)/.test(n)), JSON.stringify(cb1));
+  // Adding another member later is refused.
+  const dup = await page.evaluate(async () => {
+    const d = mn.tok("G3").document;
+    await game.combat.createEmbeddedDocuments("Combatant", [{ tokenId: d.id, sceneId: d.parent.id, actorId: d.actorId }]);
+    return game.combat.combatants.size;
+  });
+  check("a second member can't be added again", dup === 2, String(dup));
+
+  // A group attack from a member: five of seven join automatically, no selection needed.
+  const ga = await page.evaluate(async () => {
+    canvas.tokens.releaseAll();
+    const a = mn.tok("G2").actor.items.getName("Bite (Group Attack)").system.activities.contents[0];
+    const use = await a.use({}, { configure: false }, {});
+    return { id: use.message.id, group: use.message.getFlag("grainserver-minions", "group") };
+  });
+  check("group attack counts the living group: 5 join, 2 left over", ga.group?.count === 5 && ga.group?.remaining === 2, JSON.stringify(ga.group));
+  await page.waitForSelector(`#chat .chat-message[data-message-id="${ga.id}"] .minions-group .from-group`, { timeout: 10000 }).catch(() => {});
+  const gaText = await page.evaluate(id => document.querySelector(`#chat .chat-message[data-message-id="${id}"] .minions-group`)?.textContent.replace(/\s+/g, " ").trim(), ga.id);
+  check("card says the other 2 can attack again", /2 more/.test(gaText ?? ""), gaText);
+  await page.locator(`#chat .chat-message[data-message-id="${ga.id}"]`).screenshot({ path: join(SHOTS, "5-group-attack-card.png") }).catch(() => {});
+
+  // Initiative, then kill the minion the entry shows: the entry moves on with its initiative.
+  await closeRollDialogs();
+  const before = await page.evaluate(async () => {
+    const c = game.combat.combatants.find(c => c.token?.getFlag("grainserver-minions", "group"));
+    await c.update({ initiative: 14 });
+    const tok = c.token;
+    await tok.actor.applyDamage(1);
+    return { id: c.id, token: tok.name };
+  });
+  await page.waitForFunction(b => { const c = game.combat.combatants.get(b.id); return c && c.token?.name !== b.token && /6 left/.test(c.name); }, before, { timeout: 10000 }).catch(() => {});
+  const moved = await page.evaluate(b => { const c = game.combat.combatants.get(b.id);
+    return c && { token: c.token?.name, hp: c.actor?.system.attributes.hp.value, init: c.initiative, defeated: c.isDefeated, name: c.name }; }, before);
+  check("entry moves to a living member, keeps initiative 14", moved && moved.token !== before.token && moved.hp > 0 && moved.init === 14 && !moved.defeated && /6 left/.test(moved.name), JSON.stringify({ before, moved }));
+  await page.evaluate(() => { ui.sidebar.changeTab?.("combat", "primary"); });
+  await page.waitForTimeout(500);
+  await page.locator("#combat").screenshot({ path: join(SHOTS, "6-tracker.png") }).catch(() => {});
+
+  // Delete the token the entry shows: it moves on.
+  const del = await page.evaluate(async b => {
+    const c = game.combat.combatants.get(b.id);
+    const name = c.token.name;
+    await c.token.delete();
+    return { id: b.id, token: name };
+  }, before);
+  await page.waitForFunction(d => { const c = game.combat.combatants.get(d.id); return c?.token && /5 left/.test(c.name); }, del, { timeout: 10000 }).catch(() => {});
+  const afterDel = await page.evaluate(d => { const c = game.combat.combatants.get(d.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, del);
+  check("deleting the entry's token moves it to another member", !!afterDel?.token && afterDel.init === 14 && /5 left/.test(afterDel.name), JSON.stringify({ del, afterDel }));
+
+  // Regroup the entry's token with a loose hyena (H8): the old group keeps its entry.
+  const rg = await page.evaluate(async d => {
+    const c = game.combat.combatants.get(d.id);
+    const name = c.token.name;
+    await game.modules.get("grainserver-minions").api.createGroup([c.token, mn.tok("H8").document]);
+    return { id: d.id, token: name };
+  }, del);
+  await page.waitForFunction(r => { const c = game.combat.combatants.get(r.id); return c?.token && c.token.name !== r.token && /4 left/.test(c.name); }, rg, { timeout: 10000 }).catch(() => {});
+  const afterRg = await page.evaluate(r => { const c = game.combat.combatants.get(r.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, rg);
+  check("regrouping the entry's token leaves the old group its entry", !!afterRg && afterRg.token !== rg.token && afterRg.init === 14 && /4 left/.test(afterRg.name), JSON.stringify({ rg, afterRg }));
+
+  // Kill the rest: the entry is removed, the fighter stays.
+  const stillGrouped = await page.evaluate(async r => {
+    const gid = game.combat.combatants.get(r.id).token.getFlag("grainserver-minions", "group")?.id;
+    const live = canvas.tokens.placeables.filter(t => /^G\d$/.test(t.name) && t.document.getFlag("grainserver-minions", "group")?.id === gid);
+    const names = live.map(t => t.name);
+    for ( const t of live ) if ( t.actor.system.attributes.hp.value > 0 ) await t.actor.applyDamage(1);
+    return names;
+  }, rg);
+  await page.waitForFunction(() => game.combat.combatants.size === 1, null, { timeout: 10000 }).catch(() => {});
+  const end = await page.evaluate(() => game.combat.combatants.map(c => c.name));
+  check("entry is removed when every member is dead", JSON.stringify(end) === '["Fighter"]', JSON.stringify(end));
+
+  // Remove from group through the HUD.
+  const [ra, rb, rc3] = stillGrouped;
+  await page.evaluate(async ([a, b]) => {
+    await mn.reset([a, b]);
+    canvas.tokens.releaseAll();
+    mn.tok(a).control({ releaseOthers: false }); mn.tok(b).control({ releaseOthers: false });
+    await canvas.hud.token.bind(mn.tok(a));
+  }, [ra, rb]);
+  await page.waitForSelector("#token-hud .minions-group-hud.remove", { timeout: 10000 });
+  await domClick("#token-hud .minions-group-hud.remove");
+  await page.waitForFunction(a => !mn.tok(a).document.getFlag("grainserver-minions", "group"), ra, { timeout: 10000 }).catch(() => {});
+  const rem = await page.evaluate(names => names.map(n => !!mn.tok(n).document.getFlag("grainserver-minions", "group")), [ra, rb, rc3]);
+  check("HUD takes the selected minions out of their group", JSON.stringify(rem) === "[false,false,true]", JSON.stringify(rem));
+  await page.evaluate(async () => { canvas.hud.token.close?.(); for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete(); });
+
   const notes = await page.evaluate(() => game.messages.filter(m => m.getFlag("grainserver-minions", "note")).length);
   check("GM notes posted", notes > 0, String(notes));
   await page.screenshot({ path: join(SHOTS, "3-screen.png") });
@@ -393,6 +513,7 @@ try {
   check("no page errors", errors.length === 0, errors.join("\n"));
 
   await page.evaluate(async () => {
+    for ( const c of game.combats.filter(c => c.scene?.name === "Minions Test") ) await c.delete();
     for ( const s of game.scenes.filter(s => s.name === "Minions Test") ) await s.delete();
     for ( const a of game.actors.filter(a => a.name.startsWith("MN ")) ) await a.delete();
   });

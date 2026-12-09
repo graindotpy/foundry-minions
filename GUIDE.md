@@ -5,7 +5,7 @@ audience: GM
 
 # Minions
 
-Runs the minion rules from *Flee, Mortals!* for you: minions drop from a single hit, gang up with group attacks, and big hits carry over to knock down the minions around them.
+Runs the minion rules from *Flee, Mortals!* for you: minions drop from a single hit, fight as groups that share one turn, gang up with group attacks, and big hits carry over to knock down the minions around them.
 
 ## What it's for
 
@@ -27,14 +27,37 @@ Apply damage the way you normally do (the damage buttons on a chat card, the rig
 
 You get a short private note in chat each time a minion drops or ignores damage, saying why.
 
+### Minion groups
+
+A horde is easier to run as a few groups than as a dozen separate creatures.
+
+1. Select the minions that belong together (drag a box around them, or shift-click).
+2. Right-click one of them and click the **group** button (the people icon, with the number selected) in the token's right-click menu.
+
+The group gets a name from the creature (for example *Hyena*, or *Hyena 2* for a second pack on the same map). From then on:
+
+- **One turn in combat.** Add the group to combat the usual way (it doesn't matter if you add one member or all of them): the combat tracker shows a single entry, such as *Hyena (7 left)*, and you roll one initiative for the whole group.
+- **The turn lasts while any of them are alive.** When the minion shown in the tracker drops, the entry moves to another living member and keeps its initiative. Only when the last minion in the group is dead is the entry removed from the turn order.
+- **Group attacks count themselves.** When a minion in a group uses its group attack, every living member with that attack joins automatically; you don't need to select anyone.
+
+In a grouped minion's right-click menu you also get:
+
+- **Select the group**: selects every member, to move them together.
+- **Take out of the group / Break up the group**: with some members selected, takes them out (they leave the turn order unless one of them carried the group's entry and nobody else is left). With the whole group selected, breaks it up; the entry stays in the tracker as a normal creature.
+
+Selecting minions from different groups, or a group plus some loose minions, and clicking the group button makes them one new group.
+
+Groups belong to one scene. Copies of a grouped token join the same group.
+
 ### Group attacks
 
 Minions can attack together. Any attack named "... (Group Attack)" is a group attack.
 
-1. Select the minions that are joining in (2 to 5 of the same kind).
-2. Use the group attack from one of them, from its sheet or token actions.
-3. The chat card shows **Minions joining** with **−** and **+** buttons. It starts at the number you selected; adjust it if needed.
-4. Roll the attack: it gets **+1 to hit for each minion**. Roll damage: it's **multiplied by the number of minions**.
+1. Use the group attack from one of the minions, from its sheet or token actions.
+   - **In a minion group**, every living member with that attack joins, up to five. If more than five are left, the card says how many more can make a second group attack: use the attack again for them (and lower the count to match).
+   - **Not in a group**, select the minions that are joining in (2 to 5 of the same kind) before you use it.
+2. The chat card shows **Minions joining** with **−** and **+** buttons. Adjust the number if some of them can't reach the target.
+3. Roll the attack: it gets **+1 to hit for each minion**. Roll damage: it's **multiplied by the number of minions**.
 
 If the attack's text says the save DC is "10 plus the number of minions", the card also gives you a save button with the right DC. Minions never score critical hits.
 
@@ -55,6 +78,7 @@ Under **Configure Settings → [Grainserver] Minions**. Each part can be switche
 
 - **Minion trait**: minions drop from attacks and failed saves, and ignore smaller damage from everything else.
 - **Damage with no known source**: what to do when you type damage straight into a minion's HP bar. Treat it as an attack (drops it, the default), as another effect (only kills at max HP), or apply it normally.
+- **Minion groups**: the group button in the right-click menu, the shared combat turn, and group attacks that count the group's members for you.
 - **Group attacks**: the joining minions counter, +1 to hit and multiplied damage.
 - **Overkill attacks**: the Overkill card after a big hit.
 - **Minions can't crit**: minions' attacks never crit.

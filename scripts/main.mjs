@@ -2,6 +2,8 @@ import { MODULE_ID, isMinion, isGroupAttack, groupBenefits, minionDamage, overki
 import { onPreApplyDamage, activateOverkillCard, applyOverkill, damageSource } from "./damage.mjs";
 import { onPreUseActivity, onPreRollAttack, onPreRollDamage, renderGroupControls } from "./group.mjs";
 import { overkillCandidates } from "./overkill.mjs";
+import { registerGroupHooks, renderGroupHud, createGroup, removeFromGroup, groupOf, groupMembers, syncGroup }
+  from "./groups.mjs";
 
 Hooks.once("init", () => {
   const reg = (key, data) => game.settings.register(MODULE_ID, key, {
@@ -17,6 +19,7 @@ Hooks.once("init", () => {
       normal: "MINIONS.Settings.unknownSource.normal"
     }
   });
+  reg("groups", { type: Boolean, default: true });
   reg("groupAttacks", { type: Boolean, default: true });
   reg("overkill", { type: Boolean, default: true });
   reg("noCrits", { type: Boolean, default: true });
@@ -35,7 +38,9 @@ Hooks.once("ready", () => {
     setMinion: (actor, value) => (value === null || value === undefined)
       ? actor.unsetFlag(MODULE_ID, "minion") : actor.setFlag(MODULE_ID, "minion", !!value),
     isGroupAttack, groupBenefits, minionDamage, overkill, classifySource, damageSource,
-    overkillCandidates, applyOverkill
+    overkillCandidates, applyOverkill,
+    /** Minion groups: make one from token documents, take tokens out, read a token's group, re-sync the tracker. */
+    createGroup, removeFromGroup, groupOf, groupMembers, syncGroup
   };
 });
 
@@ -43,6 +48,8 @@ Hooks.on("dnd5e.preApplyDamage", (...args) => {
   if ( game.system.id !== "dnd5e" ) return;
   return onPreApplyDamage(...args);
 });
+registerGroupHooks();
+Hooks.on("renderTokenHUD", renderGroupHud);
 Hooks.on("dnd5e.preUseActivity", onPreUseActivity);
 Hooks.on("dnd5e.preRollAttackV2", onPreRollAttack);
 Hooks.on("dnd5e.preRollDamageV2", onPreRollDamage);
