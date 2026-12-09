@@ -11,3 +11,7 @@
 .minions-overkill ul.candidates li { display: flex; justify-content: space-between; align-items: center; }
 .minions-overkill .dist { opacity: 0.7; font-size: 0.9em; }
 .minions-overkill .hint { opacity: 0.7; font-size: 0.9em; }
+.minions-group .row.from-group { opacity: 0.85; font-style: italic; }
+#token-hud .minions-group-hud { position: relative; }
+#token-hud .minions-group-hud .count { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: bold;
+  line-height: 1; text-shadow: 0 0 2px #000; }

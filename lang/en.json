@@ -1,8 +1,13 @@
 {
   "MINIONS": {
-    "Warn": { "System": "[Grainserver] Minions only works with the dnd5e system." },
+    "Warn": {
+      "System": "[Grainserver] Minions only works with the dnd5e system."
+    },
     "Settings": {
-      "enabled": { "Name": "Minion trait", "Hint": "Minions drop to 0 HP from any damage from an attack or a failed save. Other damage kills them only if it equals or exceeds their hit point maximum; otherwise they take none." },
+      "enabled": {
+        "Name": "Minion trait",
+        "Hint": "Minions drop to 0 HP from any damage from an attack or a failed save. Other damage kills them only if it equals or exceeds their hit point maximum; otherwise they take none."
+      },
       "unknownSource": {
         "Name": "Damage with no known source",
         "Hint": "What to do when damage reaches a minion without a chat card to tell where it came from, e.g. typing -3 into the token's HP bar.",
@@ -10,10 +15,26 @@
         "other": "Treat it as another effect (only kills at max HP)",
         "normal": "Apply it normally"
       },
-      "groupAttacks": { "Name": "Group attacks", "Hint": "Using a (Group Attack) with several minions selected makes one attack roll at +1 per minion, and multiplies the damage by the number of minions." },
-      "overkill": { "Name": "Overkill attacks", "Hint": "When a weapon attack's damage exceeds a minion's hit point maximum, whisper the GM a card to drop more minions of the same stat block in overkill range." },
-      "noCrits": { "Name": "Minions can't crit", "Hint": "Attack rolls by minions never score critical hits." },
-      "chatNotes": { "Name": "GM notes", "Hint": "Whisper the GM a short note when a minion drops to 0 HP or shrugs off damage, and why." }
+      "groups": {
+        "Name": "Minion groups",
+        "Hint": "Adds a button to the token HUD (right-click) that makes the selected minions one group. A group has one shared turn in combat, which stays until every minion in it is dead, and its group attacks count the living members automatically."
+      },
+      "groupAttacks": {
+        "Name": "Group attacks",
+        "Hint": "Using a (Group Attack) with several minions selected makes one attack roll at +1 per minion, and multiplies the damage by the number of minions."
+      },
+      "overkill": {
+        "Name": "Overkill attacks",
+        "Hint": "When a weapon attack's damage exceeds a minion's hit point maximum, whisper the GM a card to drop more minions of the same stat block in overkill range."
+      },
+      "noCrits": {
+        "Name": "Minions can't crit",
+        "Hint": "Attack rolls by minions never score critical hits."
+      },
+      "chatNotes": {
+        "Name": "GM notes",
+        "Hint": "Whisper the GM a short note when a minion drops to 0 HP or shrugs off damage, and why."
+      }
     },
     "Note": {
       "Title": "Minions",
@@ -33,7 +54,9 @@
       "Effect": "+{bonus} to hit, damage ×{multiplier}",
       "Single": "no group bonus",
       "Flavor": "(group of {count})",
-      "Save": "Group save DC {dc}:"
+      "Save": "Group save DC {dc}:",
+      "FromGroup": "Everyone in {name} with this attack joins.",
+      "FromGroupMore": "Five from {name} join; {remaining} more can make another group attack."
     },
     "Overkill": {
       "Title": "Overkill",
@@ -43,6 +66,15 @@
       "NoneInRange": "No more of these minions are in overkill range.",
       "NoAttacker": "Couldn't find the attacker's token on this scene, so no minions were picked. Target them and use the API, or ignore this.",
       "Hint": "Melee: within the attack's reach. Ranged: in a line towards the target, out to short range. Not on opportunity attacks."
+    },
+    "Groups": {
+      "Create": "Make the {count} selected minions one group",
+      "Created": "{name}: group of {count} minions.",
+      "Remove": "Take {count} out of {name}",
+      "Disband": "Break up {name}",
+      "Select": "Select {name} ({alive} left)",
+      "Combatant": "{name} ({alive} left)",
+      "Mixed": "Minions"
     }
   }
 }

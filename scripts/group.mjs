@@ -2,13 +2,15 @@
  * Group attacks (Flee, Mortals! p12): two to five minions of the same stat block make one attack roll with
  * +1 per minion, and on a hit the damage is multiplied by the number of minions. Minions can't crit.
  *
- * Flow: use a "(Group Attack)" item with the joining minions selected. The usage card gets a group size
- * control (starts at the number of selected minions with that attack). The attack and damage buttons on that
+ * Flow: use a "(Group Attack)" item from a minion in a minion group (every living member with that attack joins,
+ * up to five), or with the joining minions selected. The usage card gets a group size control (starts at that
+ * number). The attack and damage buttons on that
  * card then add the bonus and multiply the damage.
  */
 import { MODULE_ID, isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts,
-  parseGroupSave, MAX_GROUP } from "./rules.mjs";
+  parseGroupSave, groupAttackSplit, MAX_GROUP } from "./rules.mjs";
 import { sameStatBlock } from "./overkill.mjs";
+import { attackerGroupToken, groupAttackers, groupOf } from "./groups.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -27,6 +29,14 @@ export function joiningTokens(activity) {
 export function onPreUseActivity(activity, usageConfig, dialogConfig, messageConfig) {
   if ( !setting("groupAttacks") || (activity.type !== "attack") ) return;
   if ( !isGroupAttack(activity.item) || !isMinion(activity.actor) ) return;
+  // A minion in a group: every living member with this attack joins (up to five; the rest can attack again).
+  const groupToken = setting("groups") ? attackerGroupToken(activity.actor) : null;
+  if ( groupToken ) {
+    const { count, remaining } = groupAttackSplit(groupAttackers(groupToken, activity.item).length);
+    foundry.utils.setProperty(messageConfig, `data.flags.${MODULE_ID}.group`,
+      { count, remaining, name: groupOf(groupToken).name });
+    return;
+  }
   const tokens = joiningTokens(activity);
   // Used from the base actor's sheet, a selected unlinked token of that actor stands for it.
   const actor = activity.actor;
@@ -115,6 +125,14 @@ export async function renderGroupControls(message, html) {
         aria-label="${game.i18n.localize("MINIONS.Group.More")}">+</button>` : ""}
       <span class="effect">${effect}</span>
     </div>`;
+
+  if ( group.name ) {
+    const row = document.createElement("div");
+    row.className = "row from-group";
+    row.textContent = game.i18n.format(group.remaining > 0 ? "MINIONS.Group.FromGroupMore" : "MINIONS.Group.FromGroup",
+      { name: group.name, remaining: group.remaining });
+    box.append(row);
+  }
 
   // "The DC for this saving throw equals 10 plus the number of hyenas who joined the attack."
   const save = parseGroupSave(activity?.item?.system?.description?.value);

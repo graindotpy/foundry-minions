@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts, parseGroupSave,
-  classifySource, minionDamage, overkill, pointToSegment, MODULE_ID } from "../scripts/rules.mjs";
+  classifySource, minionDamage, overkill, pointToSegment, groupAttackSplit, groupHudAction, pickGroupCombatant,
+  MODULE_ID } from "../scripts/rules.mjs";
 
 // Shaped like a Plutonium import of a Flee, Mortals! minion.
 const hyena = {
@@ -87,4 +88,30 @@ test("point to segment", () => {
   assert.equal(r.distance, 3);
   assert.equal(r.along, 5);
   assert.equal(pointToSegment({ x: -4, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 }).along, 0);
+});
+
+test("group attack split: up to five join, the rest attack again", () => {
+  assert.deepEqual(groupAttackSplit(3), { count: 3, remaining: 0 });
+  assert.deepEqual(groupAttackSplit(5), { count: 5, remaining: 0 });
+  assert.deepEqual(groupAttackSplit(8), { count: 5, remaining: 3 });
+  assert.deepEqual(groupAttackSplit(0), { count: 1, remaining: 0 });
+});
+
+test("token HUD group action", () => {
+  assert.equal(groupHudAction([null, null]), "create");
+  assert.equal(groupHudAction([null]), null, "one ungrouped minion");
+  assert.equal(groupHudAction(["a"]), "remove");
+  assert.equal(groupHudAction(["a", "a", "a"]), "remove");
+  assert.equal(groupHudAction(["a", "b"]), "create", "merge two groups");
+  assert.equal(groupHudAction(["a", null]), "create", "add a minion to a group");
+  assert.equal(groupHudAction([]), null);
+});
+
+test("a group keeps one combatant", () => {
+  const r = pickGroupCombatant([
+    { id: "x", initiative: null, turn: 0 }, { id: "y", initiative: 12, turn: 2 }, { id: "z", initiative: 15, turn: 1 }]);
+  assert.equal(r.keep.id, "z");
+  assert.deepEqual(r.extras.map(e => e.id), ["y", "x"]);
+  assert.equal(pickGroupCombatant([{ id: "a", initiative: null, turn: 3 }, { id: "b", initiative: null, turn: 1 }]).keep.id, "b");
+  assert.equal(pickGroupCombatant([]).keep, null);
 });

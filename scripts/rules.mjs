@@ -166,3 +166,46 @@ export function pointToSegment(p, a, b) {
   const cx = a.x + (t * dx), cy = a.y + (t * dy);
   return { distance: Math.hypot(p.x - cx, p.y - cy), along: t * Math.sqrt(len2) };
 }
+
+/* -------------------------------------------- */
+/*  Minion groups                               */
+/* -------------------------------------------- */
+
+/**
+ * Split the living minions of a group that share an attack into one group attack (up to MAX_GROUP) and the rest,
+ * who can make another group attack of their own.
+ * @param {number} living  Living group members with this attack.
+ * @returns {{count: number, remaining: number}}
+ */
+export function groupAttackSplit(living) {
+  living = Math.max(1, Math.floor(Number(living) || 1));
+  const count = Math.min(MAX_GROUP, living);
+  return { count, remaining: living - count };
+}
+
+/**
+ * Which token HUD action fits a set of selected minion tokens.
+ * @param {(string|null)[]} groupIds  The group id of each selected minion token (null when it has none).
+ * @returns {"create"|"remove"|null}
+ *   "create": make them one new group; "remove": take them out of their group; null: nothing to offer.
+ */
+export function groupHudAction(groupIds) {
+  if ( !groupIds.length ) return null;
+  const ids = new Set(groupIds);
+  if ( (ids.size === 1) && !ids.has(null) ) return "remove";
+  return groupIds.length >= 2 ? "create" : null;
+}
+
+/**
+ * Of a group's combatants in one combat, the one that stays: one with an initiative first, then the earliest in
+ * the turn order. The rest are duplicates.
+ * @param {{id: string, initiative: number|null, turn: number}[]} combatants  `turn` = index in combat.turns.
+ * @returns {{keep: object|null, extras: object[]}}
+ */
+export function pickGroupCombatant(combatants) {
+  const sorted = [...combatants].sort((a, b) => {
+    const ai = Number.isFinite(a.initiative) ? 0 : 1, bi = Number.isFinite(b.initiative) ? 0 : 1;
+    return (ai - bi) || ((a.turn ?? Infinity) - (b.turn ?? Infinity));
+  });
+  return { keep: sorted[0] ?? null, extras: sorted.slice(1) };
+}

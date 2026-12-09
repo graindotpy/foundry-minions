@@ -38,12 +38,27 @@ How the module tells which it was:
 Healing works as usual. The GM gets a short whispered note each time a minion drops or shrugs off damage
 (turn it off under **GM notes**).
 
+## Minion groups
+
+The GM selects minion tokens and clicks the people-group button on the token HUD (right-click) to make them one
+group (a `flags.grainserver-minions.group = { id, name }` flag on each token document, so groups are per scene).
+
+- **Combat:** a group has one combatant per combat. Adding several members (in one batch or later) leaves one
+  (the one with an initiative, else the earliest). The combatant is named "<group> (N left)". When its minion drops,
+  it moves (`tokenId`/`actorId`) to a living member, keeping its initiative and clearing `defeated`; when no member
+  is alive, it's deleted. This runs on the active GM's client.
+- **Group attacks:** a group attack used from a grouped minion counts the living members with the same attack
+  (same stat block), up to five, ignoring the selection; the card notes how many more can attack again.
+- HUD on a grouped token: select the group; take the selected members out (or break the group up).
+- API: `createGroup(tokenDocs)`, `removeFromGroup(tokenDocs)`, `groupOf(token)`, `groupMembers(scene, id)`,
+  `syncGroup(scene, id)`. Setting: **Minion groups**.
+
 ## Group attacks
 
 Any item named "... (Group Attack)" (or with an identifier ending in `group-attack`) is a group attack.
 
-1. Select the minions that are joining (2 to 5 of the same stat block), then use the group attack from one of
-   them (sheet or token action).
+1. From a minion in a minion group, the joining minions are counted for you (see above). Otherwise select the
+   minions that are joining (2 to 5 of the same stat block), then use the group attack from one of them.
 2. The chat card shows **Minions joining** with − and + buttons, starting at the number of selected minions with
    that attack. Adjust it before you roll.
 3. **Attack** rolls once with +1 per minion; **Damage** multiplies the damage by the number of minions.
@@ -71,7 +86,7 @@ attacks; the module can't tell those apart, so just ignore the card then.
 ## Settings
 
 All world settings, under Configure Settings → [Grainserver] Minions: Minion trait, Damage with no known
-source, Group attacks, Overkill attacks, Minions can't crit, GM notes.
+source, Minion groups, Group attacks, Overkill attacks, Minions can't crit, GM notes.
 
 ## Install
 
