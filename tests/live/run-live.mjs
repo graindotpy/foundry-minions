@@ -457,25 +457,52 @@ try {
   await page.waitForTimeout(500);
   await page.locator("#combat").screenshot({ path: join(SHOTS, "6-tracker.png") }).catch(() => {});
 
+  // Delete the token the entry shows: it moves on.
+  const del = await page.evaluate(async b => {
+    const c = game.combat.combatants.get(b.id);
+    const name = c.token.name;
+    await c.token.delete();
+    return { id: b.id, token: name };
+  }, before);
+  await page.waitForFunction(d => { const c = game.combat.combatants.get(d.id); return c?.token && /5 left/.test(c.name); }, del, { timeout: 10000 }).catch(() => {});
+  const afterDel = await page.evaluate(d => { const c = game.combat.combatants.get(d.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, del);
+  check("deleting the entry's token moves it to another member", !!afterDel?.token && afterDel.init === 14 && /5 left/.test(afterDel.name), JSON.stringify({ del, afterDel }));
+
+  // Regroup the entry's token with a loose hyena (H8): the old group keeps its entry.
+  const rg = await page.evaluate(async d => {
+    const c = game.combat.combatants.get(d.id);
+    const name = c.token.name;
+    await game.modules.get("grainserver-minions").api.createGroup([c.token, mn.tok("H8").document]);
+    return { id: d.id, token: name };
+  }, del);
+  await page.waitForFunction(r => { const c = game.combat.combatants.get(r.id); return c?.token && c.token.name !== r.token && /4 left/.test(c.name); }, rg, { timeout: 10000 }).catch(() => {});
+  const afterRg = await page.evaluate(r => { const c = game.combat.combatants.get(r.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, rg);
+  check("regrouping the entry's token leaves the old group its entry", !!afterRg && afterRg.token !== rg.token && afterRg.init === 14 && /4 left/.test(afterRg.name), JSON.stringify({ rg, afterRg }));
+
   // Kill the rest: the entry is removed, the fighter stays.
-  await page.evaluate(async () => {
-    for ( let i = 1; i <= 7; i++ ) if ( mn.hp(`G${i}`) > 0 ) await mn.tok(`G${i}`).actor.applyDamage(1);
-  });
+  const stillGrouped = await page.evaluate(async r => {
+    const gid = game.combat.combatants.get(r.id).token.getFlag("grainserver-minions", "group")?.id;
+    const live = canvas.tokens.placeables.filter(t => /^G\d$/.test(t.name) && t.document.getFlag("grainserver-minions", "group")?.id === gid);
+    const names = live.map(t => t.name);
+    for ( const t of live ) if ( t.actor.system.attributes.hp.value > 0 ) await t.actor.applyDamage(1);
+    return names;
+  }, rg);
   await page.waitForFunction(() => game.combat.combatants.size === 1, null, { timeout: 10000 }).catch(() => {});
   const end = await page.evaluate(() => game.combat.combatants.map(c => c.name));
   check("entry is removed when every member is dead", JSON.stringify(end) === '["Fighter"]', JSON.stringify(end));
 
   // Remove from group through the HUD.
-  await page.evaluate(async () => {
-    await mn.reset(["G1", "G2"]);
+  const [ra, rb, rc3] = stillGrouped;
+  await page.evaluate(async ([a, b]) => {
+    await mn.reset([a, b]);
     canvas.tokens.releaseAll();
-    mn.tok("G1").control({ releaseOthers: false }); mn.tok("G2").control({ releaseOthers: false });
-    await canvas.hud.token.bind(mn.tok("G1"));
-  });
+    mn.tok(a).control({ releaseOthers: false }); mn.tok(b).control({ releaseOthers: false });
+    await canvas.hud.token.bind(mn.tok(a));
+  }, [ra, rb]);
   await page.waitForSelector("#token-hud .minions-group-hud.remove", { timeout: 10000 });
   await domClick("#token-hud .minions-group-hud.remove");
-  await page.waitForFunction(() => !mn.tok("G1").document.getFlag("grainserver-minions", "group"), null, { timeout: 10000 }).catch(() => {});
-  const rem = await page.evaluate(() => ["G1", "G2", "G3"].map(n => !!mn.tok(n).document.getFlag("grainserver-minions", "group")));
+  await page.waitForFunction(a => !mn.tok(a).document.getFlag("grainserver-minions", "group"), ra, { timeout: 10000 }).catch(() => {});
+  const rem = await page.evaluate(names => names.map(n => !!mn.tok(n).document.getFlag("grainserver-minions", "group")), [ra, rb, rc3]);
   check("HUD takes the selected minions out of their group", JSON.stringify(rem) === "[false,false,true]", JSON.stringify(rem));
   await page.evaluate(async () => { canvas.hud.token.close?.(); for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete(); });
 

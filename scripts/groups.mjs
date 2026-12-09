@@ -55,6 +55,9 @@ export async function createGroup(docs) {
   if ( (docs.length < 2) || docs.some(d => d.parent !== scene) ) return null;
   const old = new Set(docs.map(d => groupOf(d)?.id).filter(Boolean));
   const group = { id: foundry.utils.randomID(), name: groupName(scene, docs) };
+  // A group these tokens leave keeps its turn: hand its entry to a member who stays.
+  const moving = new Set(docs.map(d => d.id));
+  for ( const id of old ) await handOff(scene, id, moving);
   await scene.updateEmbeddedDocuments("Token", docs.map(d => ({ _id: d.id, [`flags.${MODULE_ID}.group`]: group })));
   // Groups they left may now need their tracker entry moved or renamed.
   for ( const id of old ) await syncGroup(scene, id);
@@ -75,24 +78,38 @@ export async function removeFromGroup(docs) {
   const groups = new Set(docs.map(d => groupOf(d).id));
   const leaving = new Set(docs.map(d => d.id));
   for ( const id of groups ) {
-    const stay = livingMembers(scene, id).filter(d => !leaving.has(d.id));
-    for ( const { combatant } of groupCombatants(scene, id) ) {
-      if ( !leaving.has(combatant.tokenId) ) continue;
-      if ( stay.length ) await combatant.update({ tokenId: stay[0].id, actorId: stay[0].actorId, defeated: false });
-      else await combatant.update({ name: "" });
-    }
+    for ( const combatant of await handOff(scene, id, leaving) ) await combatant.update({ name: "" });
   }
   await scene.updateEmbeddedDocuments("Token", docs.map(d => ({ _id: d.id, [`flags.${MODULE_ID}.-=group`]: null })));
   for ( const id of groups ) await syncGroup(scene, id);
+}
+
+/**
+ * Before these tokens leave a group: move any of the group's tracker entries they carry to a living member who
+ * stays. Returns the entries that couldn't move (no living member stays), which go with the leaving token.
+ * @returns {Promise<Combatant[]>}
+ */
+async function handOff(scene, groupId, leaving) {
+  const stay = livingMembers(scene, groupId).filter(d => !leaving.has(d.id));
+  const stuck = [];
+  for ( const { combatant } of groupCombatants(scene, groupId) ) {
+    if ( !leaving.has(combatant.tokenId) ) continue;
+    if ( stay.length ) await combatant.update({ tokenId: stay[0].id, actorId: stay[0].actorId, defeated: false });
+    else stuck.push(combatant);
+  }
+  return stuck;
 }
 
 /* -------------------------------------------- */
 /*  Combat tracker                              */
 /* -------------------------------------------- */
 
-/** Every combatant, in every combat, that stands for a member of this group. */
-function groupCombatants(scene, groupId) {
-  const ids = new Set(groupMembers(scene, groupId).map(d => d.id));
+/**
+ * Every combatant, in every combat, that stands for a member of this group.
+ * @param {Iterable<string>} [formerIds]  Ids of members just deleted from the scene, whose entries still count.
+ */
+function groupCombatants(scene, groupId, formerIds = []) {
+  const ids = new Set([...groupMembers(scene, groupId).map(d => d.id), ...formerIds]);
   const out = [];
   for ( const combat of game.combats ) {
     for ( const combatant of combat.combatants ) {
@@ -105,14 +122,26 @@ function groupCombatants(scene, groupId) {
 }
 
 const queues = new Map();
+const deleted = new Map();
 
-/** Queue a sync of a group's tracker entries (GM only; repeated calls for the same group run one after another). */
-export function queueSync(scene, groupId) {
+/**
+ * Queue a sync of a group's tracker entries (GM only; repeated calls for the same group run one after another).
+ * @param {string} [deletedId]  A member token that was just deleted: its tracker entry moves to a living member.
+ */
+export function queueSync(scene, groupId, deletedId) {
   if ( !scene || !groupId || !game.users.activeGM?.isSelf || !setting("groups") ) return;
   const key = `${scene.id}.${groupId}`;
+  if ( deletedId ) {
+    if ( !deleted.has(key) ) deleted.set(key, new Set());
+    deleted.get(key).add(deletedId);
+  }
   const prev = queues.get(key) ?? Promise.resolve();
   const next = prev.then(() => new Promise(r => setTimeout(r, 50)))
-    .then(() => syncGroup(scene, groupId))
+    .then(() => {
+      const formerIds = deleted.get(key) ?? new Set();
+      deleted.delete(key);
+      return syncGroup(scene, groupId, formerIds);
+    })
     .catch(err => console.error(MODULE_ID, err))
     .finally(() => { if ( queues.get(key) === next ) queues.delete(key); });
   queues.set(key, next);
@@ -125,13 +154,14 @@ export function queueSync(scene, groupId) {
  *  - the entry shows a living member, keeps its initiative and isn't marked defeated;
  *  - it's named after the group with the number left;
  *  - when no member is alive, the entry is removed.
+ * @param {Iterable<string>} [formerIds]  Members just deleted from the scene (their entries still belong here).
  */
-export async function syncGroup(scene, groupId) {
+export async function syncGroup(scene, groupId, formerIds = []) {
   if ( !game.user.isGM || !setting("groups") ) return;
   const members = groupMembers(scene, groupId);
   const living = members.filter(alive);
   const byCombat = new Map();
-  for ( const entry of groupCombatants(scene, groupId) ) {
+  for ( const entry of groupCombatants(scene, groupId, formerIds) ) {
     if ( !byCombat.has(entry.combat) ) byCombat.set(entry.combat, []);
     byCombat.get(entry.combat).push(entry.combatant);
   }
@@ -185,7 +215,7 @@ export function registerGroupHooks() {
   });
   Hooks.on("deleteToken", doc => {
     const g = groupOf(doc);
-    if ( g ) queueSync(doc.parent, g.id);
+    if ( g ) queueSync(doc.parent, g.id, doc.id);
   });
 
   // A group already in this combat doesn't get a second entry (e.g. toggling combat on the whole selection).
