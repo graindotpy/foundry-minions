@@ -213,6 +213,8 @@ export function registerGroupHooks() {
   Hooks.on("updateToken", (doc, changes) => {
     if ( foundry.utils.hasProperty(changes, "delta.system.attributes.hp") ) syncTokens([doc]);
   });
+  // A copied grouped token joins its group: update the "N left" count.
+  Hooks.on("createToken", doc => syncTokens([doc]));
   Hooks.on("deleteToken", doc => {
     const g = groupOf(doc);
     if ( g ) queueSync(doc.parent, g.id, doc.id);
