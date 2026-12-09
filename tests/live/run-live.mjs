@@ -182,11 +182,13 @@ try {
       // Minion group: seven hyenas.
       ...[1, 2, 3, 4, 5, 6, 7].map(i => t(hy, 100 * i, 1800, `G${i}`)),
       // Overkill from damage typed in by hand: O1 takes 9, O2 is 5 ft away, O3 10 ft.
-      t(hy, 100, 1000, "O1"), t(hy, 200, 1000, "O2"), t(hy, 300, 1000, "O3")
+      t(hy, 100, 1000, "O1"), t(hy, 200, 1000, "O2"), t(hy, 300, 1000, "O3"),
+      // Hand-typed overkill in a group: P1 takes 17 (2 more), P2 is 10 ft away, P3 far beyond 30 ft.
+      t(hy, 2800, 1000, "P1"), t(hy, 2800, 1200, "P2"), t(hy, 100, 1300, "P3")
     ]);
   });
   await page.waitForFunction(() => canvas.ready && canvas.scene?.name === "Minions Test"
-    && canvas.tokens.placeables.length === 26, null, { timeout: 30000 });
+    && canvas.tokens.placeables.length === 29, null, { timeout: 30000 });
   await page.waitForTimeout(500);
 
   // Helpers in the page.
@@ -339,6 +341,24 @@ try {
   }
   const mo = await page.evaluate(() => ({ O2: mn.hp("O2"), O3: mn.hp("O3") }));
   check("dropping the ticked minion: O2 down, O3 untouched", mo.O2 === 0 && mo.O3 === 8, JSON.stringify(mo));
+
+  // In a minion group, hand-typed overkill carries to the rest of the group, however far away.
+  const nP = await page.evaluate(async () => {
+    await game.modules.get("grainserver-minions").api.createGroup(["P1", "P2", "P3"].map(n => mn.tok(n).document));
+    return game.messages.size;
+  });
+  await page.evaluate(async () => { await mn.tok("P1").actor.applyDamage(17); });
+  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("grainserver-minions", "overkill")), nP, { timeout: 10000 }).catch(() => {});
+  const pk = await page.evaluate(n => {
+    const m = game.messages.contents.slice(n).find(m => m.getFlag("grainserver-minions", "overkill"));
+    if ( !m ) return { card: false };
+    const el = document.querySelector(`#chat .chat-message[data-message-id="${m.id}"]`);
+    return { card: true, id: m.id, extra: m.getFlag("grainserver-minions", "overkill").extra,
+      boxes: [...(el?.querySelectorAll("input[name=target]") ?? [])].map(b => ({ name: fromUuidSync(b.value)?.name, checked: b.checked })) };
+  }, nP);
+  check("grouped minion: hand-typed overkill offers the rest of the group, both ticked",
+    pk.extra === 2 && JSON.stringify(pk.boxes) === '[{"name":"P2","checked":true},{"name":"P3","checked":true}]', JSON.stringify(pk));
+  if ( pk.id ) await page.locator(`#chat .chat-message[data-message-id="${pk.id}"]`).screenshot({ path: join(SHOTS, "8-group-overkill.png") }).catch(() => {});
 
   phase = "group";
   // Select H8..H10 and use H8's bite from its sheet's activity.

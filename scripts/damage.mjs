@@ -4,7 +4,8 @@
  * drops more minions of the same stat block in overkill range.
  */
 import { MODULE_ID, isMinion, classifySource, minionDamage, overkill } from "./rules.mjs";
-import { overkillCandidates, nearbyCandidates } from "./overkill.mjs";
+import { overkillCandidates, nearbyCandidates, tokenDistance } from "./overkill.mjs";
+import { groupOf, livingMembers } from "./groups.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -141,7 +142,10 @@ async function maybeOverkill(actor, amount, message, activity, options) {
   const speaker = message?.speaker ?? {};
   const attacker = (speaker.scene === canvas.scene?.id) ? canvas.tokens.get(speaker.token) : null;
   let candidates = [];
-  if ( manual ) candidates = targetToken ? nearbyCandidates(targetToken) : [];
+  // Typed in by hand, a grouped minion's overkill carries to the rest of its group (any distance, nearest first).
+  const group = manual && targetToken ? groupOf(targetToken) : null;
+  if ( group ) candidates = groupCandidates(targetToken, group.id);
+  else if ( manual ) candidates = targetToken ? nearbyCandidates(targetToken) : [];
   else if ( targetToken && attacker ) candidates = overkillCandidates({ attacker, target: targetToken, activity });
   // Every damage type of the attack, so a minion immune to one of them still drops from the others.
   const components = (message?.rolls ?? []).map(r => ({
@@ -161,7 +165,8 @@ async function maybeOverkill(actor, amount, message, activity, options) {
     ? `<ul class="candidates">${rows}</ul>
        <button type="button" data-action="minions-overkill">${game.i18n.localize("MINIONS.Overkill.Apply")}</button>`
     : `<p class="hint">${game.i18n.localize((attacker || manual) ? "MINIONS.Overkill.NoneInRange" : "MINIONS.Overkill.NoAttacker")}</p>`}
-    <p class="hint">${game.i18n.localize(manual ? "MINIONS.Overkill.ManualHint" : "MINIONS.Overkill.Hint")}</p>
+    <p class="hint">${group ? game.i18n.format("MINIONS.Overkill.GroupHint", { name: foundry.utils.escapeHTML(group.name) })
+      : game.i18n.localize(manual ? "MINIONS.Overkill.ManualHint" : "MINIONS.Overkill.Hint")}</p>
   </div>`;
   await ChatMessage.create({
     content,
@@ -169,6 +174,13 @@ async function maybeOverkill(actor, amount, message, activity, options) {
     speaker: { alias: game.i18n.localize("MINIONS.Overkill.Title") },
     flags: { [MODULE_ID]: { overkill: { extra, damage: over, components, done: false } } }
   });
+}
+
+/** The other living members of a minion's group, nearest first. */
+function groupCandidates(target, groupId) {
+  return livingMembers(target.document.parent, groupId).filter(d => d.object && (d.object !== target))
+    .map(d => ({ token: d.object, distance: tokenDistance(target, d.object) }))
+    .sort((a, b) => a.distance - b.distance);
 }
 
 function isWeaponAttack(activity) {

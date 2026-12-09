@@ -63,10 +63,11 @@
       "Summary": "Overkill! {overkill} damage beyond {name}'s HP maximum: up to <b>{extra}</b> more of the same minions in overkill range drop to 0 HP.",
       "Apply": "Drop the ticked minions",
       "Done": "Applied",
-      "NoneInRange": "No more of these minions are in overkill range.",
+      "NoneInRange": "No more of these minions are in overkill range (or left in the group).",
       "NoAttacker": "Couldn't find the attacker's token on this scene, so no minions were picked. Target them and use the API, or ignore this.",
       "Hint": "Melee: within the attack's reach. Ranged: in a line towards the target, out to short range. Not on opportunity attacks.",
-      "ManualHint": "Damage typed in by hand, so the module doesn't know who attacked or with what. These are the nearest minions of the same kind (within 30 ft of the target), nearest ticked: untick any out of the attacker's reach (melee) or off the line of the shot (ranged), and ignore this card if it wasn't a weapon attack."
+      "ManualHint": "Damage typed in by hand, so the module doesn't know who attacked or with what. These are the nearest minions of the same kind (within 30 ft of the target), nearest ticked: untick any out of the attacker's reach (melee) or off the line of the shot (ranged), and ignore this card if it wasn't a weapon attack.",
+      "GroupHint": "Damage typed in by hand: the overkill carries to the rest of {name}, nearest ticked."
     },
     "Groups": {
       "Create": "Make the {count} selected minions one group",
