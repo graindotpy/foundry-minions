@@ -61,9 +61,8 @@ let cleaned = false;
 const cleanUp = () => {
   if ( cleaned ) return; cleaned = true;
   rmSync(lockFile, { force: true });
-  if ( process.env.KEEP_UP ) { console.log("KEEP_UP set: server left running (stop with fk-live down)"); return; }
+  if ( process.env.KEEP_UP ) { console.log(`KEEP_UP set: server left running (stop with fk-live stop ${NAME})`); return; }
   try { fk("stop", NAME); } catch (e) { console.error(e.message); }
-  try { fk("down"); } catch (e) { console.error(e.message); }
 };
 process.on("exit", cleanUp);
 process.on("SIGINT", () => process.exit(130));
