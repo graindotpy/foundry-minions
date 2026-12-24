@@ -6,6 +6,7 @@
 import { MODULE_ID, isMinion, classifySource, minionDamage, overkill } from "./rules.mjs";
 import { overkillCandidates, nearbyCandidates, tokenDistance, sameStatBlock } from "./overkill.mjs";
 import { groupOf, livingMembers } from "./groups.mjs";
+import { messageActivity, messageOriginId } from "./messages.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -17,10 +18,8 @@ const setting = key => game.settings.get(MODULE_ID, key);
  */
 export function damageSource(actor, options = {}) {
   const message = options.originatingMessage ?? options.origin ?? null;
-  const flags = message?.flags?.dnd5e ?? {};
-  const activityFlag = flags.activity;
-  const activity = activityFlag?.uuid ? fromUuidSync(activityFlag.uuid, { strict: false }) : null;
-  const activityType = activityFlag?.type ?? null;
+  const { uuid, type: activityType } = messageActivity(message);
+  const activity = uuid ? fromUuidSync(uuid, { strict: false }) : null;
 
   let saveFailed = null;
   if ( activityType === "save" ) saveFailed = linkedSaveFailed(actor, message);
@@ -45,7 +44,7 @@ function unknownSource() {
  * the activity's chat card (dnd5e links those). true = failed, false = succeeded, null = no save found.
  */
 function linkedSaveFailed(actor, damageMessage) {
-  const origin = damageMessage.getFlag?.("dnd5e", "originatingMessage");
+  const origin = messageOriginId(damageMessage);
   if ( !origin ) return null;
   const saves = dnd5e.registry.messages.get(origin, "save").filter(m => speakerIs(m.speaker, actor));
   const roll = saves.at(-1)?.rolls?.[0];

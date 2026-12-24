@@ -68,6 +68,12 @@ export function clampGroup(count) {
 }
 
 /**
+ * The part dnd5e 6 adds to a damage roll for damage bonuses from active effect rules. It re-checks for this exact
+ * part whenever it builds the roll, so multiplyParts leaves it alone and multiplyRuleBonus does it afterwards.
+ */
+const RULE_BONUS = "@ruleBonus";
+
+/**
  * Multiply damage roll parts for a group attack. Each part becomes `(part) * n`.
  * @param {string[]} parts
  * @param {number} multiplier
@@ -75,7 +81,17 @@ export function clampGroup(count) {
  */
 export function multiplyParts(parts, multiplier) {
   if ( !(multiplier > 1) ) return parts;
-  return parts.map(p => `(${p}) * ${multiplier}`);
+  return parts.map(p => p === RULE_BONUS ? p : `(${p}) * ${multiplier}`);
+}
+
+/**
+ * Multiply the rule bonus part of a built damage roll, leaving the other parts as they are.
+ * @param {string[]} parts
+ * @param {number} multiplier
+ * @returns {string[]}
+ */
+export function multiplyRuleBonus(parts, multiplier) {
+  return parts.map(p => p === RULE_BONUS ? `(${p}) * ${multiplier}` : p);
 }
 
 /**
@@ -152,6 +168,17 @@ export function overkill(damage, hpMax) {
   const over = Math.max(0, Math.floor(damage) - hpMax);
   if ( !over || !(hpMax > 0) ) return { overkill: over, extra: 0 };
   return { overkill: over, extra: Math.ceil(over / hpMax) };
+}
+
+/**
+ * An attack's short range. dnd5e replaces a weapon activity's own range value with the long range, so the weapon's
+ * range is read instead, unless the activity overrides it.
+ * @param {Activity} activity
+ * @returns {number}
+ */
+export function shortRange(activity) {
+  const weapon = (activity.item?.type === "weapon") && !activity.range?.override;
+  return (weapon ? activity.item.system.range?.value : activity.range?.value) || 0;
 }
 
 /**

@@ -3,7 +3,9 @@
 A Foundry VTT module for the **dnd5e** system that runs the minion rules from Matt Colville's *Flee, Mortals!*
 (MCDM): the Minion trait, group attacks and overkill attacks.
 
-- Foundry VTT v13, dnd5e 5.x (tested on 13.351 with dnd5e 5.3.3)
+- Foundry VTT v13 with dnd5e 5.x, or v14 with dnd5e 6.x. One release covers both, so every change has to be tested on
+  both (last on 13.351 with dnd5e 5.3.3 and 14.371 with dnd5e 6.1.2).
+- dnd5e 6 moved a message's origin and activity from flags to message data. `scripts/messages.mjs` reads either.
 
 ## Which creatures are minions
 

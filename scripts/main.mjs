@@ -1,6 +1,6 @@
 import { MODULE_ID, isMinion, isGroupAttack, groupBenefits, minionDamage, overkill, classifySource } from "./rules.mjs";
 import { onPreApplyDamage, activateOverkillCard, applyOverkill, damageSource } from "./damage.mjs";
-import { onPreUseActivity, onPreRollAttack, onPreRollDamage, renderGroupControls } from "./group.mjs";
+import { onPreUseActivity, onPreRollAttack, onPreRollDamage, onPostBuildDamage, renderGroupControls } from "./group.mjs";
 import { overkillCandidates } from "./overkill.mjs";
 import { registerGroupHooks, renderGroupHud, createGroup, removeFromGroup, groupOf, groupMembers, syncGroup }
   from "./groups.mjs";
@@ -53,6 +53,7 @@ Hooks.on("renderTokenHUD", renderGroupHud);
 Hooks.on("dnd5e.preUseActivity", onPreUseActivity);
 Hooks.on("dnd5e.preRollAttackV2", onPreRollAttack);
 Hooks.on("dnd5e.preRollDamageV2", onPreRollDamage);
+Hooks.on("dnd5e.postBuildDamageRollConfig", onPostBuildDamage);
 Hooks.on("renderChatMessageHTML", (message, html) => activateOverkillCard(message, html));
 // dnd5e rebuilds usage cards after the core render hook, so the group controls go in once it has finished.
 Hooks.on("dnd5e.renderChatMessage", (message, html) => {
