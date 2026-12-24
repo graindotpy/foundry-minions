@@ -469,6 +469,10 @@ try {
     const nB = await page.evaluate(() => game.messages.size);
     await domClick(`${gSel} [data-action=rollDamage]`);
     await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
+    // A change in the dialog makes dnd5e build the roll again.
+    await page.locator(".roll-configuration [name$=situational]").first().evaluate(i => {
+      i.value = "0"; i.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(300);
     await domClick(".roll-configuration button[data-action=normal]");
     await page.waitForFunction(n => game.messages.contents.slice(n).some(m => mn.rollType(m) === "damage"), nB, { timeout: 10000 });
     const rb = await page.evaluate(async ([n, id]) => {
