@@ -149,7 +149,8 @@ try {
     const fighter = await Actor.create({ name: "MN Fighter", type: "character", img: "icons/svg/mystery-man.svg" });
     await fighter.createEmbeddedDocuments("Item", [
       attack("Tap", "1"), attack("Smash", "20"),
-      attack("Shoot", "20", { ranged: true, system: { range: { value: 80, long: 320, units: "ft" } } }),
+      attack("Shoot", "20", { ranged: true, system: { type: { value: "simpleR" },
+        range: { value: 80, long: 320, units: "ft" } } }),
       save("Burn", "3"), save("Blast", "20"), zap("Zap", "5"), zap("Big Zap", "8")
     ]);
     const biteId = rid();
@@ -187,7 +188,8 @@ try {
       t(hy, 2500, 300, "H6"), t(hy, 2500, 500, "H7"),
       t(hy, 2000, 1500, "H8"), t(hy, 2100, 1500, "H9"), t(hy, 2200, 1500, "H10"),
       t(hy, 2700, 100, "H11"), t(hy, 2700, 300, "H12"),
-      // Ranged overkill: Fighter shoots R1 at 1000,500; R2 is behind it on the line, R3 off the line.
+      // Ranged overkill: Fighter shoots R1 at 1000,500; R2 is behind it on the line, R3 off the line, and H7 on the
+      // line but beyond the bow's short range.
       t(hy, 1000, 500, "R1"), t(hy, 1300, 500, "R2"), t(hy, 1000, 900, "R3"),
       // Minion group: seven hyenas.
       ...[1, 2, 3, 4, 5, 6, 7].map(i => t(hy, 100 * i, 1800, `G${i}`)),
@@ -319,7 +321,7 @@ try {
     const el = document.querySelector(`#chat .chat-message[data-message-id="${m.id}"]`);
     return [...(el?.querySelectorAll("input[name=target]") ?? [])].map(b => fromUuidSync(b.value)?.name);
   }, nR);
-  check("ranged overkill: only the minion on the line (R2)", JSON.stringify(rc) === '["R2"]', JSON.stringify(rc));
+  check("ranged overkill: only the minion on the line and in short range (R2)", JSON.stringify(rc) === '["R2"]', JSON.stringify(rc));
 
   phase = "saves";
   const sv = await page.evaluate(async () => {
@@ -522,6 +524,7 @@ try {
     return { ids: ids.size, name: mn.tok("G1").document.getFlag("grainserver-minions", "group").name };
   });
   check("all 7 share one group", grp.ids === 1, JSON.stringify(grp));
+  check("the group is named after the creature, not the tokens", /^MN Hyena\b/.test(grp.name), grp.name);
 
   // Add the fighter and every group member to a combat: the group gets one entry.
   await page.evaluate(async () => {
@@ -594,6 +597,22 @@ try {
   const afterRg = await page.evaluate(r => { const c = game.combat.combatants.get(r.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, rg);
   check("regrouping the entry's token leaves the old group its entry", !!afterRg && afterRg.token !== rg.token && afterRg.init === 14 && /4 left/.test(afterRg.name), JSON.stringify({ rg, afterRg }));
 
+  // Delete the entry's token and the next member in line together: it moves past both.
+  const two = await page.evaluate(async r => {
+    const c = game.combat.combatants.get(r.id);
+    const gid = c.token.getFlag("grainserver-minions", "group").id;
+    const next = canvas.scene.tokens.find(t => t.getFlag("grainserver-minions", "group")?.id === gid
+      && t.id !== c.tokenId && t.actor.system.attributes.hp.value > 0);
+    const names = [c.token.name, next.name];
+    await canvas.scene.deleteEmbeddedDocuments("Token", [c.tokenId, next.id]);
+    return names;
+  }, rg);
+  await page.waitForFunction(r => { const c = game.combat.combatants.get(r.id); return c?.token && /2 left/.test(c.name); }, rg, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const afterTwo = await page.evaluate(r => { const c = game.combat.combatants.get(r.id); return c && { token: c.token?.name, init: c.initiative, name: c.name }; }, rg);
+  check("deleting two members at once leaves the entry with a living one", !!afterTwo?.token && !two.includes(afterTwo.token)
+    && afterTwo.init === 14 && /2 left/.test(afterTwo.name), JSON.stringify({ two, afterTwo }));
+
   // Kill the rest: the entry is removed, the fighter stays.
   const stillGrouped = await page.evaluate(async r => {
     const gid = game.combat.combatants.get(r.id).token.getFlag("grainserver-minions", "group")?.id;
@@ -619,6 +638,18 @@ try {
   await page.waitForFunction(a => !mn.tok(a).document.getFlag("grainserver-minions", "group"), ra, { timeout: 10000 }).catch(() => {});
   const rem = await page.evaluate(names => names.map(n => !!mn.tok(n).document.getFlag("grainserver-minions", "group")), [ra, rb, rc3]);
   check("HUD takes the selected minions out of their group", JSON.stringify(rem) === "[false,false,true]", JSON.stringify(rem));
+  // Delete a whole living group at once: its entry goes too.
+  const whole = await page.evaluate(async () => {
+    const docs = ["H9", "H10"].map(n => mn.tok(n).document);
+    await game.modules.get("grainserver-minions").api.createGroup(docs);
+    await game.combat.createEmbeddedDocuments("Combatant", [{ tokenId: docs[0].id, sceneId: docs[0].parent.id, actorId: docs[0].actorId }]);
+    await new Promise(r => setTimeout(r, 500));
+    const before = game.combat.combatants.size;
+    await canvas.scene.deleteEmbeddedDocuments("Token", docs.map(d => d.id));
+    await new Promise(r => setTimeout(r, 1000));
+    return { before, after: game.combat.combatants.map(c => c.name) };
+  });
+  check("deleting a whole group removes its entry", whole.before === 2 && JSON.stringify(whole.after) === '["Fighter"]', JSON.stringify(whole));
   await page.evaluate(async () => { canvas.hud.token.close?.(); for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete(); });
 
   const notes = await page.evaluate(() => game.messages.filter(m => m.getFlag("grainserver-minions", "note")).length);

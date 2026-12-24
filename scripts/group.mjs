@@ -9,7 +9,7 @@
  */
 import { MODULE_ID, isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts,
   multiplyRuleBonus, parseGroupSave, groupAttackSplit, MAX_GROUP } from "./rules.mjs";
-import { sameStatBlock } from "./overkill.mjs";
+import { sameStatBlock, statBlockName } from "./overkill.mjs";
 import { attackerGroupToken, groupAttackers, groupOf } from "./groups.mjs";
 import { messageActivity, messageOriginId, rollOriginId } from "./messages.mjs";
 
@@ -22,7 +22,7 @@ export function joiningTokens(activity) {
   const own = actor.token?.object ?? actor.getActiveTokens?.()[0] ?? null;
   return canvas.tokens?.controlled.filter(t => t.actor && isMinion(t.actor)
     && (t.actor.system.attributes?.hp?.value > 0)
-    && ((t.actor === actor) || (own ? sameStatBlock(t, own) : (t.actor.name === actor.name)))
+    && ((t.actor === actor) || (own ? sameStatBlock(t, own) : (statBlockName(t.document) === actor.name)))
     && t.actor.items.some(i => isGroupAttack(i) && (groupAttackKey(i) === key))) ?? [];
 }
 

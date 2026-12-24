@@ -8,7 +8,7 @@
  * belongs to one scene. Combat bookkeeping runs on the active GM's client only.
  */
 import { MODULE_ID, isMinion, groupHudAction, pickGroupCombatant, groupAttackKey, isGroupAttack } from "./rules.mjs";
-import { sameStatBlock } from "./overkill.mjs";
+import { sameStatBlock, statBlockName } from "./overkill.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -37,7 +37,7 @@ export function livingMembers(scene, groupId) {
 /* -------------------------------------------- */
 
 function groupName(scene, docs) {
-  const names = new Set(docs.map(d => d.actor?.baseActor?.name ?? d.actor?.name ?? d.name));
+  const names = new Set(docs.map(statBlockName));
   const base = (names.size === 1) ? [...names][0] : game.i18n.localize("MINIONS.Groups.Mixed");
   const taken = new Set(scene.tokens.map(t => t.getFlag(MODULE_ID, "group")?.name).filter(Boolean));
   if ( !taken.has(base) ) return base;
@@ -127,6 +127,26 @@ function groupCombatants(scene, groupId, formerIds = []) {
   return out;
 }
 
+const leavingTokens = new WeakMap();
+
+/**
+ * preDeleteToken: Foundry 14 removes a deleted token's tracker entry, initiative and all, unless the deletion names a
+ * token to replace it. Name a living member of its group that isn't being deleted too. One deletion shares one
+ * options object between its tokens, so each token added to it re-checks the ones before.
+ */
+export function nameReplacement(doc, options) {
+  if ( !setting("groups") || !groupOf(doc) || options.replacements?.[doc.id] ) return;
+  const leaving = [...(leavingTokens.get(options) ?? []), doc];
+  leavingTokens.set(options, leaving);
+  const ids = new Set(leaving.map(d => d.id));
+  options.replacements ??= {};
+  for ( const d of leaving ) {
+    const heir = livingMembers(d.parent, groupOf(d).id).find(m => !ids.has(m.id));
+    if ( heir ) options.replacements[d.id] = heir.uuid;
+    else delete options.replacements[d.id];
+  }
+}
+
 const queues = new Map();
 const deleted = new Map();
 
@@ -176,6 +196,8 @@ export async function syncGroup(scene, groupId, formerIds = []) {
     const { keep, extras } = pickGroupCombatant(combatants.map(c => ({
       id: c.id, initiative: c.initiative, turn: turns.indexOf(c.id) })));
     const kept = combat.combatants.get(keep.id);
+    // Foundry 14 is already removing the entry of a deleted token that no living member replaces.
+    if ( !living.length && (game.release.generation >= 14) && !scene.tokens.has(kept.tokenId) ) continue;
     const remove = extras.map(e => e.id);
     if ( !living.length ) remove.push(kept.id);
     if ( remove.length ) await combat.deleteEmbeddedDocuments("Combatant", remove);
@@ -184,6 +206,8 @@ export async function syncGroup(scene, groupId, formerIds = []) {
     const update = {};
     const current = living.find(d => d.id === kept.tokenId);
     if ( !current ) Object.assign(update, { tokenId: living[0].id, actorId: living[0].actorId });
+    // Foundry's own replacement of a deleted token changes only the token.
+    else if ( kept.actorId !== current.actorId ) update.actorId = current.actorId;
     if ( kept.defeated ) update.defeated = false;
     const name = game.i18n.format("MINIONS.Groups.Combatant", {
       name: groupOf(members[0])?.name ?? "", alive: living.length });
@@ -221,6 +245,7 @@ export function registerGroupHooks() {
   });
   // A copied grouped token joins its group: update the "N left" count.
   Hooks.on("createToken", doc => syncTokens([doc]));
+  Hooks.on("preDeleteToken", nameReplacement);
   Hooks.on("deleteToken", doc => {
     const g = groupOf(doc);
     if ( g ) queueSync(doc.parent, g.id, doc.id);

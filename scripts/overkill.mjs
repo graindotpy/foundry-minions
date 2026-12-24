@@ -3,15 +3,20 @@
  *  - Melee: minions within the attack's reach of the attacker.
  *  - Ranged: minions in a line from the attacker towards the target, out to the weapon's short range.
  */
-import { isMinion, pointToSegment } from "./rules.mjs";
+import { isMinion, pointToSegment, shortRange } from "./rules.mjs";
+
+/** The name of a token document's stat block. On Foundry 14 an unlinked token's own actor has the token's name. */
+export function statBlockName(doc) {
+  return doc.baseActor?.name ?? doc.actor?.name ?? doc.name;
+}
 
 /** Do these two tokens show the same stat block? */
 export function sameStatBlock(a, b) {
   if ( a.document.actorId && (a.document.actorId === b.document.actorId) ) return true;
   const hash = t => t.actor?.flags?.plutonium?.hash;
   if ( hash(a) && (hash(a) === hash(b)) ) return true;
-  const base = t => t.actor?.baseActor?.name ?? t.actor?.name;
-  return !!base(a) && (base(a) === base(b));
+  const base = statBlockName(a.document);
+  return !!base && (base === statBlockName(b.document));
 }
 
 /** Grid distance between the nearest squares two tokens occupy (falls back to centers on gridless scenes). */
@@ -50,7 +55,7 @@ export function overkillCandidates({ attacker, target, activity }) {
     const reach = activity.range?.reach || item?.system?.range?.reach || 5;
     inRange = others.map(t => ({ token: t, distance: tokenDistance(attacker, t) })).filter(c => c.distance <= reach);
   } else {
-    const short = activity.range?.value || item?.system?.range?.value || 0;
+    const short = shortRange(activity);
     const pxPerUnit = canvas.dimensions.size / canvas.dimensions.distance;
     const dx = target.center.x - attacker.center.x, dy = target.center.y - attacker.center.y;
     const len = Math.hypot(dx, dy) || 1;

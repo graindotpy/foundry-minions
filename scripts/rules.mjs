@@ -171,6 +171,17 @@ export function overkill(damage, hpMax) {
 }
 
 /**
+ * An attack's short range. dnd5e replaces a weapon activity's own range value with the long range, so the weapon's
+ * range is read instead, unless the activity overrides it.
+ * @param {Activity} activity
+ * @returns {number}
+ */
+export function shortRange(activity) {
+  const weapon = (activity.item?.type === "weapon") && !activity.range?.override;
+  return (weapon ? activity.item.system.range?.value : activity.range?.value) || 0;
+}
+
+/**
  * Distance from point p to the segment a-b (all {x, y}), and how far along the segment the closest point is.
  * @returns {{distance: number, along: number}}  `along` is in the same units, from a.
  */

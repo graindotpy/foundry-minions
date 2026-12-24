@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts, multiplyRuleBonus, parseGroupSave,
+import { isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts, multiplyRuleBonus, shortRange, parseGroupSave,
   classifySource, minionDamage, overkill, pointToSegment, groupAttackSplit, groupHudAction, pickGroupCombatant,
   MODULE_ID } from "../scripts/rules.mjs";
 
@@ -50,6 +50,14 @@ test("dnd5e 6's rule bonus is multiplied once, after dnd5e has built the roll", 
   assert.deepEqual(before, ["(1d4) * 3", "@ruleBonus"], "left for dnd5e to find");
   assert.deepEqual(multiplyRuleBonus(before, 3), ["(1d4) * 3", "(@ruleBonus) * 3"]);
   assert.deepEqual(multiplyRuleBonus(["(1) * 3"], 3), ["(1) * 3"]);
+});
+
+test("short range is the weapon's, not the long range dnd5e puts on the activity", () => {
+  const bow = { type: "weapon", system: { range: { value: 80, long: 320 } } };
+  assert.equal(shortRange({ item: bow, range: { value: 320, override: false } }), 80);
+  assert.equal(shortRange({ item: bow, range: { value: 30, override: true } }), 30);
+  assert.equal(shortRange({ item: { type: "spell", system: {} }, range: { value: 120 } }), 120);
+  assert.equal(shortRange({ item: { type: "weapon", system: { range: { value: null } } }, range: { value: null } }), 0);
 });
 
 test("parses a group save DC", () => {
