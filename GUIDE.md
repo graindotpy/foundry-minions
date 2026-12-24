@@ -88,3 +88,4 @@ Under **Configure Settings → [Grainserver] Minions**. Each part can be switche
 
 - To make a creature a minion that the module didn't spot, give it a feature named **Minion**.
 - Healing works on minions as usual.
+- Works on Foundry 13 and Foundry 14.

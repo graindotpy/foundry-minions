@@ -2,12 +2,12 @@
   "id": "grainserver-minions",
   "title": "[Grainserver] Minions",
   "description": "Minion rules from Flee, Mortals! for dnd5e: minions drop to 0 HP from attacks and failed saves, shrug off other damage below their HP maximum, make group attacks (+1 to hit and x damage per minion), and overkill damage rolls over to nearby minions.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "authors": [{ "name": "graindotpy" }],
-  "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
+  "compatibility": { "minimum": "13", "verified": "14.371", "maximum": "14" },
   "relationships": {
     "systems": [
-      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "5.3.3" } }
+      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "6.1.2" } }
     ]
   },
   "esmodules": ["scripts/main.mjs"],

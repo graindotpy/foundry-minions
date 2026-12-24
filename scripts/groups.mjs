@@ -80,8 +80,14 @@ export async function removeFromGroup(docs) {
   for ( const id of groups ) {
     for ( const combatant of await handOff(scene, id, leaving) ) await combatant.update({ name: "" });
   }
-  await scene.updateEmbeddedDocuments("Token", docs.map(d => ({ _id: d.id, [`flags.${MODULE_ID}.-=group`]: null })));
+  await scene.updateEmbeddedDocuments("Token", docs.map(d => ({ _id: d.id, ...removeGroupFlag() })));
   for ( const id of groups ) await syncGroup(scene, id);
+}
+
+/** The update that deletes a token's group flag: `_del` from Foundry 14 on, the older "-=" key on 13. */
+function removeGroupFlag() {
+  if ( game.release.generation >= 14 ) return { [`flags.${MODULE_ID}.group`]: _del };
+  return { [`flags.${MODULE_ID}.-=group`]: null };
 }
 
 /**

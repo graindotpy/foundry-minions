@@ -68,6 +68,12 @@ export function clampGroup(count) {
 }
 
 /**
+ * The part dnd5e 6 adds to a damage roll for damage bonuses from active effect rules. It re-checks for this exact
+ * part whenever it builds the roll, so multiplyParts leaves it alone and multiplyRuleBonus does it afterwards.
+ */
+const RULE_BONUS = "@ruleBonus";
+
+/**
  * Multiply damage roll parts for a group attack. Each part becomes `(part) * n`.
  * @param {string[]} parts
  * @param {number} multiplier
@@ -75,7 +81,17 @@ export function clampGroup(count) {
  */
 export function multiplyParts(parts, multiplier) {
   if ( !(multiplier > 1) ) return parts;
-  return parts.map(p => `(${p}) * ${multiplier}`);
+  return parts.map(p => p === RULE_BONUS ? p : `(${p}) * ${multiplier}`);
+}
+
+/**
+ * Multiply the rule bonus part of a built damage roll, leaving the other parts as they are.
+ * @param {string[]} parts
+ * @param {number} multiplier
+ * @returns {string[]}
+ */
+export function multiplyRuleBonus(parts, multiplier) {
+  return parts.map(p => p === RULE_BONUS ? `(${p}) * ${multiplier}` : p);
 }
 
 /**

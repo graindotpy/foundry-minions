@@ -4,6 +4,9 @@
  *
  *   node tests/live/run-live.mjs [instance=mn1]
  *
+ * Runs on Foundry 13 with dnd5e 5 and on Foundry 14 with dnd5e 6, whichever the instance has. A release covers both,
+ * so run it on one instance of each.
+ *
  * Creates the instance on first use (a copy of the test world, with the FoundryKeeper module removed so
  * nothing talks to LegendKeeper), links this checkout in as the grainserver-minions module, holds the instance's
  * test lock, runs the checks in a headless Chrome as GM user claude2, then stops the server again.
@@ -84,6 +87,12 @@ try {
   const errors = [];
   let phase = "login";
   page.on("pageerror", e => errors.push(`[${phase}] ${e.stack ?? e}`));
+  // Deprecated Foundry or dnd5e calls made by this module (the warning's stack names our files).
+  const deprecated = new Set();
+  page.on("console", m => {
+    const text = m.text();
+    if ( /deprecated/i.test(text) && /modules\/grainserver-minions\//.test(text) ) deprecated.add(text);
+  });
   page.on("console", m => { if ( (m.type() === "error") && /grainserver-minions|minions/i.test(m.text()) ) errors.push(m.text()); });
 
   const login = async () => {
@@ -104,10 +113,12 @@ try {
   if ( needsReload ) { await page.waitForTimeout(1000); await login(); }
   const versions = await page.evaluate(MOD => ({
     foundry: game.version, dnd5e: game.system.version, active: game.modules.get(MOD)?.active,
-    api: !!game.modules.get(MOD)?.api, title: game.modules.get(MOD)?.title
+    api: !!game.modules.get(MOD)?.api, title: game.modules.get(MOD)?.title,
+    verified: game.modules.get(MOD)?.availability === CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED
   }), MOD);
   console.log("versions", versions);
   check("module active with API", versions.active && versions.api);
+  check("Foundry lists the module as verified for this version", versions.verified);
   check("title has the [Grainserver] prefix", versions.title === "[Grainserver] Minions", versions.title);
 
   phase = "fixture";
@@ -196,7 +207,28 @@ try {
     const tok = n => canvas.tokens.placeables.find(t => t.name === n);
     const fighter = () => game.actors.getName("MN Fighter");
     const act = name => fighter().items.getName(name).system.activities.contents[0];
+    const v6 = !foundry.utils.isNewerVersion("6.0.0", game.system.version);
     window.mn = {
+      v6,
+      /** Message data that makes a roll come from this usage card, as the card's own buttons do. */
+      from: id => v6 ? { system: { origin: id } } : { flags: { dnd5e: { originatingMessage: id } } },
+      rollType: m => v6 ? m.type : m.getFlag("dnd5e", "roll.type"),
+      /** Select a token and apply a damage message to it with the message's own damage tray. */
+      tray: async (n, msg) => {
+        ui.sidebar.expand?.(); ui.sidebar.changeTab?.("chat", "primary");
+        await ui.chat.scrollBottom?.();
+        canvas.tokens.releaseAll();
+        mn.tok(n).control();
+        const tray = document.querySelector(`#chat .chat-message[data-message-id="${msg.id}"] damage-application`);
+        if ( !tray ) return "no tray";
+        tray.open = true;
+        await new Promise(r => setTimeout(r, 500));
+        (tray.querySelector("recorded-targets") ?? tray).targetingMode = "selected";
+        await new Promise(r => setTimeout(r, 200));
+        tray.querySelector("[data-action=applyDamage]").click();
+        await new Promise(r => setTimeout(r, 1000));
+        return "applied";
+      },
       tok, hp: n => tok(n).actor.system.attributes.hp.value,
       reset: async names => { for ( const n of names ) await tok(n).actor.update({ "system.attributes.hp.value": 8 }); },
       /** Use an activity, roll its damage from the usage card, and return the damage message. */
@@ -204,7 +236,7 @@ try {
         const a = act(name);
         const use = await a.use({}, { configure: false }, {});
         const usageId = use.message.id;
-        await a.rollDamage({}, { configure: false }, { data: { flags: { dnd5e: { originatingMessage: usageId } } } });
+        await a.rollDamage({}, { configure: false }, { data: mn.from(usageId) });
         const dmg = dnd5e.registry.messages.get(usageId, "damage").at(-1);
         return { usageId, dmg };
       },
@@ -214,7 +246,7 @@ try {
       save: async (n, usageId, dc) => {
         const t = tok(n);
         return t.actor.rollSavingThrow({ ability: "dex", target: dc }, { configure: false },
-          { data: { flags: { dnd5e: { originatingMessage: usageId } }, speaker: ChatMessage.getSpeaker({ token: t.document }) } });
+          { data: { ...mn.from(usageId), speaker: ChatMessage.getSpeaker({ token: t.document }) } });
       }
     };
   });
@@ -233,6 +265,20 @@ try {
     return { total: dmg.rolls[0].total, hp: mn.hp("H1") };
   });
   check("1 damage from an attack drops a minion to 0", a1.total === 1 && a1.hp === 0, JSON.stringify(a1));
+
+  const tr = await page.evaluate(async () => {
+    await mn.reset(["H1"]);
+    const tap = await mn.damageFrom("Tap");
+    const r = { tap: await mn.tray("H1", tap.dmg), attack: mn.hp("H1") };
+    await mn.reset(["H1"]);
+    const zap = await mn.damageFrom("Zap");
+    r.zap = await mn.tray("H1", zap.dmg);
+    r.other = mn.hp("H1");
+    canvas.tokens.releaseAll();
+    return r;
+  });
+  check("the damage tray's Apply button: 1 from an attack drops, 5 from another effect does nothing",
+    tr.attack === 0 && tr.other === 8, JSON.stringify(tr));
 
   phase = "overkill";
   const nOk = await page.evaluate(() => game.messages.size);
@@ -394,9 +440,9 @@ try {
   await domClick(`${gSel} [data-action=rollAttack]`);
   await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
   await domClick(".roll-configuration button[data-action=normal]");
-  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("dnd5e", "roll.type") === "attack"), nA, { timeout: 10000 });
+  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => mn.rollType(m) === "attack"), nA, { timeout: 10000 });
   const atk = await page.evaluate(n => {
-    const m = game.messages.contents.slice(n).find(m => m.getFlag("dnd5e", "roll.type") === "attack");
+    const m = game.messages.contents.slice(n).find(m => mn.rollType(m) === "attack");
     const r = m.rolls[0];
     return { formula: r.formula, crit: r.options.criticalSuccess, total: r.total, d20: r.d20.total };
   }, nA);
@@ -408,12 +454,34 @@ try {
   await domClick(`${gSel} [data-action=rollDamage]`);
   await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
   await domClick(".roll-configuration button[data-action=normal]");
-  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => m.getFlag("dnd5e", "roll.type") === "damage"), nD, { timeout: 10000 });
+  await page.waitForFunction(n => game.messages.contents.slice(n).some(m => mn.rollType(m) === "damage"), nD, { timeout: 10000 });
   const dm = await page.evaluate(n => {
-    const m = game.messages.contents.slice(n).find(m => m.getFlag("dnd5e", "roll.type") === "damage");
+    const m = game.messages.contents.slice(n).find(m => mn.rollType(m) === "damage");
     return { total: m.rolls.reduce((s, r) => s + r.total, 0), formula: m.rolls[0].formula, flavor: m.flavor };
   }, nD);
   check("group damage is 1 x 3 = 3", dm.total === 3, JSON.stringify(dm));
+
+  if ( await page.evaluate(() => mn.v6) ) {
+    // dnd5e 6 damage bonus rules (e.g. from an effect on the minion) are multiplied too, once.
+    await page.evaluate(async () => { await mn.tok("H8").actor.createEmbeddedDocuments("ActiveEffect", [{
+      name: "MN Damage Bonus", system: { changes: [{ key: "damage", type: "dnd5e.bonus", value: "2" }] } }]); });
+    await closeRollDialogs();
+    const nB = await page.evaluate(() => game.messages.size);
+    await domClick(`${gSel} [data-action=rollDamage]`);
+    await page.waitForSelector(".roll-configuration", { state: "visible", timeout: 10000 });
+    await domClick(".roll-configuration button[data-action=normal]");
+    await page.waitForFunction(n => game.messages.contents.slice(n).some(m => mn.rollType(m) === "damage"), nB, { timeout: 10000 });
+    const rb = await page.evaluate(async ([n, id]) => {
+      const sum = rolls => rolls.reduce((s, r) => s + r.total, 0);
+      const m = game.messages.contents.slice(n).find(m => mn.rollType(m) === "damage");
+      const a = mn.tok("H8").actor.items.getName("Bite (Group Attack)").system.activities.contents[0];
+      const quick = await a.rollDamage({}, { configure: false }, { data: mn.from(id) });
+      const r = { dialog: sum(m.rolls), quick: sum(quick), formula: m.rolls[0].formula };
+      for ( const e of mn.tok("H8").actor.effects.filter(e => e.name === "MN Damage Bonus") ) await e.delete();
+      return r;
+    }, [nB, g.id]);
+    check("a +2 damage bonus effect is multiplied once: (1 + 2) x 3 = 9", rb.dialog === 9 && rb.quick === 9, JSON.stringify(rb));
+  }
 
   await domClick(`${gSel} .minions-group button[data-step="-1"]`);
   await page.waitForFunction(id => game.messages.get(id).getFlag("grainserver-minions", "group.count") === 2, g.id, { timeout: 5000 });
@@ -427,7 +495,7 @@ try {
     const a = mn.tok("H8").actor.items.getName("Bite (Group Attack)").system.activities.contents[0];
     const use = await a.use({}, { configure: false }, {});
     const id = use.message.id;
-    const rolls = await a.rollAttack({}, { configure: false }, { data: { flags: { dnd5e: { originatingMessage: id } } } });
+    const rolls = await a.rollAttack({}, { configure: false }, { data: mn.from(id) });
     return { count: use.message.getFlag("grainserver-minions", "group")?.count, formula: rolls?.[0]?.formula };
   });
   check("a lone minion: group of 1, no bonus", solo.count === 1 && !/\+ 1\b/.test(solo.formula ?? ""), JSON.stringify(solo));
@@ -554,6 +622,7 @@ try {
   check("GM notes posted", notes > 0, String(notes));
   await page.screenshot({ path: join(SHOTS, "3-screen.png") });
 
+  check("no deprecated calls from this module", deprecated.size === 0, [...deprecated].join("\n"));
   check("no page errors", errors.length === 0, errors.join("\n"));
 
   await page.evaluate(async () => {

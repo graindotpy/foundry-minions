@@ -8,9 +8,10 @@
  * card then add the bonus and multiply the damage.
  */
 import { MODULE_ID, isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts,
-  parseGroupSave, groupAttackSplit, MAX_GROUP } from "./rules.mjs";
+  multiplyRuleBonus, parseGroupSave, groupAttackSplit, MAX_GROUP } from "./rules.mjs";
 import { sameStatBlock } from "./overkill.mjs";
 import { attackerGroupToken, groupAttackers, groupOf } from "./groups.mjs";
+import { messageActivity, messageOriginId, rollOriginId } from "./messages.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
 
@@ -47,12 +48,10 @@ export function onPreUseActivity(activity, usageConfig, dialogConfig, messageCon
 
 /** Find the usage message a roll came from (the card whose button was clicked, or its origin). */
 export function usageMessageFor(config, messageConfig) {
-  const id = messageConfig?.data?.flags?.dnd5e?.originatingMessage
-    ?? messageConfig?.data?.["flags.dnd5e.originatingMessage"]
-    ?? config?.event?.target?.closest?.("[data-message-id]")?.dataset.messageId;
+  const id = rollOriginId(config, messageConfig);
   let msg = id ? game.messages.get(id) : null;
   if ( msg && !msg.getFlag(MODULE_ID, "group") ) {
-    const origin = msg.getFlag("dnd5e", "originatingMessage");
+    const origin = messageOriginId(msg);
     if ( origin ) msg = game.messages.get(origin) ?? msg;
   }
   return msg;
@@ -91,7 +90,17 @@ export function onPreRollDamage(config, dialog, message) {
   const group = groupFor(config, message);
   if ( !(group?.multiplier > 1) ) return;
   for ( const r of config.rolls ?? [] ) r.parts = multiplyParts(r.parts ?? [], group.multiplier);
+  config[MODULE_ID] = { multiplier: group.multiplier };
   if ( message?.data ) message.data.flavor = `${message.data.flavor ?? ""} ${groupLabel(group.count)}`.trim();
+}
+
+/**
+ * dnd5e.postBuildDamageRollConfig: multiply the damage bonus dnd5e 6 adds from active effect rules. dnd5e looks for
+ * its "@ruleBonus" part each time it builds the roll and adds another if it's gone, so it can only be wrapped here.
+ */
+export function onPostBuildDamage(process, roll) {
+  const multiplier = process?.[MODULE_ID]?.multiplier;
+  if ( multiplier > 1 ) roll.parts = multiplyRuleBonus(roll.parts ?? [], multiplier);
 }
 
 function groupLabel(count) {
@@ -108,7 +117,7 @@ export async function renderGroupControls(message, html) {
   if ( !group ) return;
   const { count, bonus, multiplier } = groupBenefits(group.count);
   const canEdit = message.isOwner;
-  const activity = fromUuidSync(message.getFlag("dnd5e", "activity.uuid") ?? "", { strict: false });
+  const activity = fromUuidSync(messageActivity(message).uuid ?? "", { strict: false });
 
   const box = document.createElement("div");
   box.className = "minions-group";
@@ -153,7 +162,9 @@ export async function renderGroupControls(message, html) {
     if ( next !== count ) await message.setFlag(MODULE_ID, "group.count", next);
   }));
 
-  const anchor = html.querySelector(".card-buttons") ?? html.querySelector(".message-content");
-  if ( anchor?.classList.contains("card-buttons") ) anchor.before(box);
-  else anchor?.append(box);
+  // Above the card's buttons: dnd5e 5 has them in .card-buttons, dnd5e 6 in a row of the card.
+  const buttons = html.querySelector(".card-buttons")
+    ?? html.querySelector(".chat-card .icon-row :is(button[data-action], button[data-group])")?.closest(".icon-row");
+  if ( buttons ) buttons.before(box);
+  else html.querySelector(".message-content")?.append(box);
 }
