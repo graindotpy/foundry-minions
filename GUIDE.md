@@ -37,6 +37,7 @@ A horde is easier to run as a few groups than as a dozen separate creatures.
 The group gets a name from the creature (for example *Hyena*, or *Hyena 2* for a second pack on the same map). From then on:
 
 - **One turn in combat.** Add the group to combat the usual way (it doesn't matter if you add one member or all of them): the combat tracker shows a single entry, such as *Hyena (7 left)*, and you roll one initiative for the whole group.
+- **Each group rolls for itself.** Three groups of gargoyles get three separate rolls and act on their own turns. If two groups of the same creature happen to roll the same number, the combat tracker shows them together under one heading. Creatures that aren't in a minion group still follow the game system's **Roll Once per Creature** setting.
 - **The turn lasts while any of them are alive.** When the minion shown in the tracker drops, the entry moves to another living member and keeps its initiative. Only when the last minion in the group is dead is the entry removed from the turn order.
 - **Group attacks count themselves.** When a minion in a group uses its group attack, every living member with that attack joins automatically; you don't need to select anyone.
 

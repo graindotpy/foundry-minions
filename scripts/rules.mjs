@@ -236,3 +236,21 @@ export function pickGroupCombatant(combatants) {
   });
   return { keep: sorted[0] ?? null, extras: sorted.slice(1) };
 }
+
+/**
+ * dnd5e 6 rolls initiative once for identical creatures ("Roll Once per Creature", on by default), which would give
+ * every minion group of one creature the same turn. Leave minion groups out of that sharing, so each group's entry
+ * makes its own roll. Other creatures, and tracker groups the GM made, keep dnd5e's behaviour.
+ * @param {object} proto                         The Combatant class's prototype.
+ * @param {(token: object) => boolean} isGrouped  Is this combatant's token in a minion group?
+ * @returns {boolean}  False when the system has no shared rolls (dnd5e 5), and nothing was changed.
+ */
+export function separateGroupInitiative(proto, isGrouped) {
+  const original = proto.getInitiativeGroupingKey;
+  if ( typeof original !== "function" ) return false;
+  proto.getInitiativeGroupingKey = function(...args) {
+    if ( !this.group && isGrouped(this.token) ) return null;
+    return original.apply(this, args);
+  };
+  return true;
+}

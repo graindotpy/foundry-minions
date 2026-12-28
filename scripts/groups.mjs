@@ -2,12 +2,14 @@
  * Minion groups: the GM selects minion tokens and makes them one group from the token HUD (right-click).
  *  - The group has one entry in the combat tracker, shared by every member. When the minion it shows drops, the
  *    entry moves to a living member (keeping its initiative). When every member is dead, the entry is removed.
+ *  - Each group rolls its own initiative, also when other groups are of the same creature.
  *  - A group attack made by a member counts the group's living members with that attack automatically.
  *
  * Membership is a flag on each token document: `flags.grainserver-minions.group = { id, name }`, so a group
  * belongs to one scene. Combat bookkeeping runs on the active GM's client only.
  */
-import { MODULE_ID, isMinion, groupHudAction, pickGroupCombatant, groupAttackKey, isGroupAttack } from "./rules.mjs";
+import { MODULE_ID, isMinion, groupHudAction, pickGroupCombatant, separateGroupInitiative, groupAttackKey, isGroupAttack }
+  from "./rules.mjs";
 import { sameStatBlock, statBlockName } from "./overkill.mjs";
 
 const setting = key => game.settings.get(MODULE_ID, key);
@@ -237,6 +239,11 @@ function syncTokens(docs) {
 }
 
 export function registerGroupHooks() {
+  // The system has set its Combatant class by now.
+  Hooks.once("setup", () => {
+    if ( game.system.id !== "dnd5e" ) return;
+    separateGroupInitiative(CONFIG.Combatant.documentClass.prototype, token => setting("groups") && !!groupOf(token));
+  });
   Hooks.on("updateActor", (actor, changes) => {
     if ( foundry.utils.hasProperty(changes, "system.attributes.hp") ) syncTokens(tokensOfActor(actor));
   });

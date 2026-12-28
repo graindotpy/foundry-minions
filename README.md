@@ -49,6 +49,10 @@ group (a `flags.grainserver-minions.group = { id, name }` flag on each token doc
   (the one with an initiative, else the earliest). The combatant is named "<group> (N left)". When its minion drops,
   it moves (`tokenId`/`actorId`) to a living member, keeping its initiative and clearing `defeated`; when no member
   is alive, it's deleted. This runs on the active GM's client.
+- **Initiative:** each group's combatant makes its own roll. dnd5e 6 rolls once for identical creatures ("Roll Once per
+  Creature", on by default); the module wraps `Combatant5e#getInitiativeGroupingKey` to return `null` for a grouped
+  minion, so groups of the same creature don't share a roll. The tracker still puts entries with the same creature and
+  the same initiative under one row (dnd5e's "Group Combatants").
 - **Group attacks:** a group attack used from a grouped minion counts the living members with the same attack
   (same stat block), up to five, ignoring the selection; the card notes how many more can attack again.
 - HUD on a grouped token: select the group; take the selected members out (or break the group up).
