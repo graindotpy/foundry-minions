@@ -652,6 +652,59 @@ try {
   check("deleting a whole group removes its entry", whole.before === 2 && JSON.stringify(whole.after) === '["Fighter"]', JSON.stringify(whole));
   await page.evaluate(async () => { canvas.hud.token.close?.(); for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete(); });
 
+  // Three groups of the same creature and two loose ones, with dnd5e 6's "Roll Once per Creature" on (its default).
+  phase = "group initiative";
+  await page.evaluate(() => { ui.sidebar.changeTab?.("combat", "primary"); });
+  const gi = await page.evaluate(async () => {
+    const scene = canvas.scene;
+    const hyena = game.actors.getName("MN Hyena");
+    const src = { ...hyena.prototypeToken.toObject(), actorId: hyena.id, actorLink: false };
+    const names = ["I1", "I2", "I3", "I4", "I5", "I6", "L1", "L2"];
+    const docs = await scene.createEmbeddedDocuments("Token",
+      names.map((name, i) => ({ ...foundry.utils.deepClone(src), name, x: 100 * i, y: 0 })));
+    const api = game.modules.get("grainserver-minions").api;
+    for ( const i of [0, 2, 4] ) await api.createGroup(docs.slice(i, i + 2));
+    const combat = await Combat.create({ scene: scene.id, active: true });
+    await combat.createEmbeddedDocuments("Combatant",
+      docs.map(d => ({ tokenId: d.id, sceneId: scene.id, actorId: d.actorId })));
+    for ( let i = 0; (i < 50) && (combat.combatants.size !== 5); i++ ) await new Promise(r => setTimeout(r, 100));
+    const read = () => {
+      const all = combat.combatants.contents;
+      return {
+        groups: all.filter(c => api.groupOf(c.token)).map(c => c.initiative),
+        loose: all.filter(c => !api.groupOf(c.token)).map(c => c.initiative),
+        rows: [...combat.createGroups().values()].map(g => g.combatants.length)
+      };
+    };
+    const random = CONFIG.Dice.randomUniform;
+    const out = { size: combat.combatants.size };
+    try {
+      let n = 0;
+      CONFIG.Dice.randomUniform = () => [0.07, 0.27, 0.47, 0.67, 0.87][n++ % 5];
+      await combat.rollAll();
+      out.different = read();
+      // One group rolled again on its own, before the combat starts.
+      const one = combat.combatants.find(c => api.groupOf(c.token));
+      const old = one.initiative;
+      CONFIG.Dice.randomUniform = () => 0.97;
+      await combat.rollInitiative([one.id]);
+      out.again = { old, now: one.initiative };
+      await combat.resetAll();
+      await combat.rollAll();
+      out.same = read();
+    } finally { CONFIG.Dice.randomUniform = random; }
+    return out;
+  });
+  check("three groups of one creature are three entries", gi.size === 5 && gi.different?.groups.length === 3, JSON.stringify(gi));
+  check("each group rolls its own initiative", new Set(gi.different.groups).size === 3
+    && gi.different.groups.every(Number.isFinite), JSON.stringify(gi.different));
+  if ( await page.evaluate(() => mn.v6) ) check("loose creatures still share one roll (dnd5e's setting)",
+    gi.different.loose.length === 2 && new Set(gi.different.loose).size === 1, JSON.stringify(gi.different));
+  check("one group can roll again by itself", gi.again.now !== gi.again.old, JSON.stringify(gi.again));
+  check("groups that roll the same number share a row in the tracker", new Set(gi.same.groups).size === 1
+    && gi.same.rows.some(n => n >= 3), JSON.stringify(gi.same));
+  await page.evaluate(async () => { for ( const c of game.combats.filter(c => c.scene?.id === canvas.scene.id) ) await c.delete(); });
+
   const notes = await page.evaluate(() => game.messages.filter(m => m.getFlag("grainserver-minions", "note")).length);
   check("GM notes posted", notes > 0, String(notes));
   await page.screenshot({ path: join(SHOTS, "3-screen.png") });
