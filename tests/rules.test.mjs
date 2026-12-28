@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isMinion, isGroupAttack, groupAttackKey, groupBenefits, clampGroup, multiplyParts, multiplyRuleBonus, shortRange, parseGroupSave,
   classifySource, minionDamage, overkill, pointToSegment, groupAttackSplit, groupHudAction, pickGroupCombatant,
-  MODULE_ID } from "../scripts/rules.mjs";
+  separateGroupInitiative, MODULE_ID } from "../scripts/rules.mjs";
 
 // Shaped like a Plutonium import of a Flee, Mortals! minion.
 const hyena = {
@@ -129,4 +129,28 @@ test("a group keeps one combatant", () => {
   assert.deepEqual(r.extras.map(e => e.id), ["y", "x"]);
   assert.equal(pickGroupCombatant([{ id: "a", initiative: null, turn: 3 }, { id: "b", initiative: null, turn: 1 }]).keep.id, "b");
   assert.equal(pickGroupCombatant([]).keep, null);
+});
+
+// Shaped like dnd5e 6: with "Roll Once per Creature" on, combatants with the same key share one roll; null rolls alone.
+function combatantClass() {
+  return class {
+    constructor(minionGroup, group = null) { this.token = { minionGroup }; this.group = group; }
+    getInitiativeGroupingKey() { return this.group ? this.group.id : "1d20:-1:gargoyle"; }
+  };
+}
+
+test("minion groups roll their own initiative, other creatures still share one", () => {
+  const cls = combatantClass();
+  assert.equal(separateGroupInitiative(cls.prototype, token => !!token?.minionGroup), true);
+  assert.equal(new cls("a").getInitiativeGroupingKey(), null);
+  assert.equal(new cls("b").getInitiativeGroupingKey(), null);
+  assert.equal(new cls(null).getInitiativeGroupingKey(), "1d20:-1:gargoyle");
+  assert.equal(new cls("a", { id: "tracker-group" }).getInitiativeGroupingKey(), "tracker-group",
+    "a tracker group the GM made is left alone");
+});
+
+test("dnd5e 5 has no shared initiative rolls, so nothing is changed", () => {
+  const proto = {};
+  assert.equal(separateGroupInitiative(proto, () => true), false);
+  assert.deepEqual(proto, {});
 });
